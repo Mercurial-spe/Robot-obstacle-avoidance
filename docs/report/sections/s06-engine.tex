@@ -1,0 +1,40 @@
+% s06-engine.tex —— 「三、实验主要过程」小节 2：仿真引擎与机器人模型
+% 素材：notes/a01-simulation-core.md、a02-robot-dynamic.md、a22-factcheck.md
+{\heiti 2. 仿真引擎与机器人模型}\\[4pt]
+仿真引擎采用固定时间步长推进：全引擎唯一积分步长为 $\Delta t=0.05\ \mathrm{s}$（即 20 Hz），所有场景一律沿用。机器人建模为半径 $0.25\ \mathrm{m}$ 的圆形差速底盘，运动学采用 unicycle（独轮车）模型；三种避障算法输出的控制指令 $(v,\omega)$ 经同一引擎接口推进世界状态，主循环每步依次执行终止检查、重规划判定、读取控制指令、推进世界、记录轨迹与指标（见图~\ref{fig:sim-loop}）。仿真时间累计到 $120\ \mathrm{s}$ 即判超时，一次超时运行最多 $2400$ 步。\\
+unicycle 模型按前向欧拉法离散。记第 $k$ 步位姿为 $(x_k,\,y_k,\,\theta_k)$，控制周期 $\Delta t=0.05\ \mathrm{s}$，算法输出的指令先经限幅、再积分：\\
+\begin{equation}
+\left\{
+\begin{aligned}
+&v_k=\mathrm{clamp}(v_{\mathrm{cmd}},\,0,\,v_{\max}),\qquad
+ \omega_k=\mathrm{clamp}(\omega_{\mathrm{cmd}},\,-\omega_{\max},\,\omega_{\max}),\\
+&x_{k+1}=x_k+v_k\cos\theta_k\,\Delta t,\qquad
+ y_{k+1}=y_k+v_k\sin\theta_k\,\Delta t,\\
+&\theta_{k+1}=\mathrm{wrap}\!\left(\theta_k+\omega_k\,\Delta t\right),
+ \qquad \mathrm{wrap}(\cdot)\in(-\pi,\pi]
+\end{aligned}
+\right.
+\label{eq:unicycle}
+\end{equation}\\[4pt]
+其中 $v_{\max}=1.2\ \mathrm{m/s}$，$\omega_{\max}=2.5\ \mathrm{rad/s}$；线速度下限取 $0$，机器人不允许倒车；$\mathrm{wrap}(\cdot)$ 把航向角回绕到 $(-\pi,\pi]$，避免多圈累积失去语义。平移增量用更新前的航向角 $\theta_k$ 计算，单步截断误差为 $O(\Delta t^{2})$，步长下精度足够，航向对常值角速度的更新为精确积分。\\
+\begin{center}\resizebox{0.72\linewidth}{!}{\input{figures/fig-sim-loop}}\\[2pt]\refstepcounter{figure}{\small 图~\thefigure\quad 仿真主循环（dt = 0.05 s 固定时间步）\par}\label{fig:sim-loop}\end{center}\\[4pt]
+碰撞检测采用子步进算法：若整步位移一次积分，当单步位移超过薄障碍厚度时，机器人可能从相邻两个检查点之间“穿过”障碍而不被察觉（穿透，tunneling）。为此引擎把单步位移切分为子步，使每子步位移不超过上限 $\delta_{\max}$：\\
+\begin{equation}
+n_{\mathrm{sub}}=\max\!\left(1,\ \left\lceil v\,\Delta t/\delta_{\max}\right\rceil\right),
+\qquad \delta_{\max}=0.05\ \mathrm{m},\qquad
+\Delta t_{\mathrm{sub}}=\Delta t/n_{\mathrm{sub}}
+\label{eq:substep}
+\end{equation}\\[4pt]
+如 $v=1.2\ \mathrm{m/s}$ 时每步恰分为 $2$ 个子步（$\Delta t_{\mathrm{sub}}=0.025\ \mathrm{s}$）。每个子步先把动态障碍位姿插值到该子步时刻，再推进机器人并做一次碰撞检查，快速障碍物也不会在一个整步内“跳过”机器人。碰撞为圆心级判定：圆形障碍检查圆心距是否小于半径之和，矩形障碍用最近点法，边界检查要求圆心始终落在场地矩形内（机器人圆盘半径由规划器侧的障碍膨胀承担）。任一子步命中即终止运行，仿真时间与里程冻结在碰撞前一刻。\\
+每个整步末依次评估终止条件：到达为机器人到目标的距离小于 $0.30\ \mathrm{m}$ 且无碰撞（碰撞会先行终止）；超时为仿真时间不小于 $120\ \mathrm{s}$；被困为自上次有效进展起超过时间窗，有效进展指到目标距离比历史最好值至少改进 $0.05\ \mathrm{m}$。被困窗口默认 $6\ \mathrm{s}$，四个含动态障碍的场景放宽到 $15\ \mathrm{s}$——动态穿行需要暂时远离目标的绕行机动，沿用 $6\ \mathrm{s}$ 会在合法绕行途中被误判。多条件同时满足时，优先级依次为到达、被困、超时。\\
+动态障碍运动参数化为仿真时间的纯函数。以往返扫掠（PingPong）模式为例，障碍沿指定坐标轴在锚点两侧恒速率扫掠，位移随时间呈三角波：\\
+\begin{equation}
+T_c=2T_h,\qquad u=(t+\varphi)\bmod T_c,\qquad
+\mathrm{off}(t)=A\cdot
+\begin{cases}
+u/T_h, & u\le T_h\ \text{（去程）}\\[2pt]
+(T_c-u)/T_h, & u>T_h\ \text{（回程）}
+\end{cases}
+\label{eq:pingpong}
+\end{equation}\\[4pt]
+式中 $A$ 为单侧振幅，$T_h$ 为半周期，$\varphi$ 为相位偏移；扫掠速度为幅值 $A/T_h$ 的方波，去程为正、回程为负，在折返点瞬时反向。相位 $\varphi$ 用于多障碍确定性错峰，如双重动态交叉中两立柱相位差半个周期、反相巡逻。位姿由 $t$ 经取模闭式求值而非逐帧累加，模块内无随机数、不读墙钟，同参数同时刻必得同一位姿，不存在积分漂移；因此只要随机种子相同，动态障碍在任意时刻（含过去时刻）的位姿与整条运行轨迹都逐位可复现，这正是三种算法公平对跑、批量结果可复核的前提。

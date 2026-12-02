@@ -1,0 +1,45 @@
+% s02-env.tex —— 【实验环境】
+% 约定（a21）：单元格内每个标题/自然段/图表块以 \\ 结束（末行不加，由骨架 \\ 收尾）；
+% 禁用 \section 与浮动体；数据表用 booktabs 三线表 + \small + center 包裹。
+\textbf{【实验环境】}\\[4pt]
+
+本实验的开发与运行在 Windows 11 单机环境中完成：后端使用 Python 3.13，虚拟环境与第三方依赖由 uv（0.12.4）统一管理；前端使用 Node.js 24 LTS（v24.14.0），包管理为 npm。前后端主要组件及版本见表~\ref{tab:env-stack}。\\
+
+\begin{center}
+  {\small\renewcommand{\arraystretch}{1.05}%
+  \begin{tabular}{@{}lllp{7cm}@{}}
+    \toprule
+    类别 & 组件 & 版本 & 用途 \\
+    \midrule
+    系统 & Windows 11 & — & 开发与运行所用的操作系统 \\
+    系统 & Python & 3.13 & 后端运行时（工程要求 3.11 及以上） \\
+    系统 & uv & 0.12.4 & Python 虚拟环境与依赖管理 \\
+    系统 & Node.js / npm & 24.14.0 / 10.9.5 & 前端运行时与包管理（24 LTS） \\
+    \midrule
+    后端 & FastAPI & 0.165.0 & REST 接口框架 \\
+    后端 & Uvicorn & 0.54.0 & ASGI 服务器（standard 扩展） \\
+    后端 & Pydantic & 2.14.4 & 传输模型的定义与校验 \\
+    后端 & NumPy & 2.5.5 & 数值计算 \\
+    后端 & pytest & 9.2.0 & 仿真、算法与 API 的自动化测试 \\
+    后端 & httpx & 0.28.1 & 接口测试的 HTTP 客户端 \\
+    \midrule
+    前端 & React / react-dom & 19.3.1 & UI 框架 \\
+    前端 & TypeScript & 7.0.2 & 静态类型检查 \\
+    前端 & Vite & 8.3.8 & 开发服务器与构建工具 \\
+    前端 & Konva / react-konva & 10.10.0 / 19.3.2 & 地图与轨迹的 Canvas 绘制 \\
+    前端 & Recharts & 3.11.0 & 遥测曲线与实验对比图表 \\
+    前端 & Tailwind CSS & 4.3.5 & 原子化样式（Vite 插件集成） \\
+    前端 & lucide-react / motion & 1.77.0 / 14.14.0 & 图标与动画 \\
+    \bottomrule
+  \end{tabular}}
+  \\[2pt]
+  \refstepcounter{table}{\small 表~\thetable\quad 实验开发与运行环境的技术栈及版本\par}\label{tab:env-stack}
+\end{center}\\[4pt]
+
+{\heiti 后端技术栈：}FastAPI 提供 REST 与 WebSocket 两类接口，其余组件的分工与版本见表~\ref{tab:env-stack}；仿真核心不依赖 Web 框架，可脱离服务器独立运行与复用。\\
+
+{\heiti 前端技术栈：}采用 React 19 + TypeScript + Vite 组合，各组件的分工见表~\ref{tab:env-stack}；数据层无额外的状态管理或 HTTP 库，仅用 React 内建 hooks 与原生 fetch/WebSocket。\\
+
+{\heiti 运行方式：}两个终端分别启动前后端。backend 目录下先以 \texttt{uv sync} 同步依赖（工程默认配置了清华 PyPI 镜像源），再以 \texttt{uv run uvicorn app.main:app} 启动后端，监听 127.0.0.1:8000；frontend 目录下以 \texttt{npm ci} 安装依赖、\texttt{npm run dev} 启动开发服务器。浏览器打开 \url{http://localhost:5173}，其中 /api 前缀（REST 与 WebSocket）已代理至 127.0.0.1:8000；后端不在默认端口时，以环境变量 VITE\_API\_BASE\_URL 指定地址。\\
+
+{\heiti 测试与构建：}后端执行 \texttt{uv run pytest -q}，51 个自动化测试全部通过；前端执行 \texttt{npm run build}，先经 TypeScript 全量类型检查再产出静态文件，产物约 1.2\ MB。

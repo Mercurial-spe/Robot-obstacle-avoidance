@@ -1,0 +1,16 @@
+% fig-scene-dynamic-double-crossing.tex —— 抽取自 tikz-scenarios.tex 的纯 tikzpicture 片段；由 main.tex 提供 tikz 宏包、库与辅助宏。
+  \begin{tikzpicture}[scale=0.4]
+    \scnField{24}{12}
+    \scnStartGoal{2}{6}{22}{6}
+    % 反相往返的两根动态立柱
+    \scnDynRectY{8.70}{6.1}{1.0}{2.0}{1.6}{10.6}
+    \scnDynRectY{16.30}{6.1}{1.0}{2.0}{1.6}{10.6}
+    \node[font=\tiny,anchor=west] at (9.55,8.3) {半周期\,7.5\,s};
+    \node[font=\tiny,anchor=west] at (17.15,8.3) {半周期\,7.5\,s（反相）};
+    % 直连通路上的静态圆障碍
+    \scnCirc{12.0}{6.0}{0.70}
+    \scnCirc{19.0}{6.0}{0.60}
+    \scnStart{2}{6}
+    \scnGoal{22}{6}
+    \scnDims{24}{12}
+  \end{tikzpicture}

@@ -1,0 +1,40 @@
+% fig-sim-loop.tex —— 抽取自 tikz-flows.tex 的纯 tikzpicture 片段；由 main.tex 提供 tikz 宏包、库与辅助宏。
+  \begin{tikzpicture}[
+      font=\flowfont,
+      node distance=4mm and 10mm,
+      stpbox/.style={draw, rounded corners=3pt, align=center, inner sep=4pt,
+                   text width=52mm, minimum height=6mm},
+      term/.style={draw, rounded corners=3pt, align=center, inner sep=4pt,
+                   text width=30mm},
+      dec/.style={draw, diamond, aspect=2, inner sep=1pt, align=center},
+      arr/.style={-{Latex[length=2.2mm]}, thick},
+      darr/.style={arr, dashed},
+    ]
+    \node[stpbox] (s1) {读取控制指令};
+    \node[stpbox, below=4mm of s1] (s2) {算法输出 $(v,\omega)$};
+    \node[stpbox, below=4mm of s2] (s3) {限幅：$v\le v_{\max}$，$\omega$ 限幅};
+    \node[stpbox, below=4mm of s3] (s4)
+      {子步进位置更新\\{\scriptsize 动态障碍插值推进 + Unicycle 积分，防穿透}};
+    \node[dec,  below=6mm of s4] (s5) {碰撞？};
+    \node[term, right=14mm of s5, fill=red!10] (s5y)
+      {COLLIDED\\{\scriptsize 碰撞终止，冻结场景}};
+    \node[dec,  below=6mm of s5] (s6) {到达 / 超时\\被困？};
+    \node[term, right=14mm of s6, fill=green!10] (s6y)
+      {终态\\{\scriptsize REACHED\_GOAL / TIMEOUT / STUCK}};
+    \node[stpbox, below=6mm of s6] (s7)
+      {记录指标\\{\scriptsize 用时、距离、碰撞数、重规划数、planning\_ms}};
+    \node[stpbox, below=4mm of s7] (s8) {发布快照，进入下一帧};
+
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+    \draw[arr] (s3) -- (s4);
+    \draw[arr] (s4) -- (s5);
+    \draw[arr] (s5) -- node[above]{是} (s5y);
+    \draw[arr] (s5) -- node[right]{否} (s6);
+    \draw[arr] (s6) -- node[above]{是} (s6y);
+    \draw[arr] (s6) -- node[right]{否} (s7);
+    \draw[arr] (s7) -- (s8);
+    \draw[darr] (s8.west) -- ++(-10mm,0) |-
+      node[pos=0.25, left, align=center, font=\scriptsize]
+      {dt = 0.05 s\\固定时间步} (s1.west);
+  \end{tikzpicture}

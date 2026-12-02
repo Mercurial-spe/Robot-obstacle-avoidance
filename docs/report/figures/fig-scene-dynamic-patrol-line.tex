@@ -1,0 +1,16 @@
+% fig-scene-dynamic-patrol-line.tex —— 抽取自 tikz-scenarios.tex 的纯 tikzpicture 片段；由 main.tex 提供 tikz 宏包、库与辅助宏。
+  \begin{tikzpicture}[scale=0.45]
+    \scnField{20}{10}
+    \scnStartGoal{2}{5}{18}{5}
+    % 进出口静态圆障碍
+    \scnCirc{4.5}{3.0}{0.55}
+    \scnCirc{16.0}{7.0}{0.55}
+    % 反相巡逻的两枚动态圆障碍（画在各自行程中点）
+    \scnDynCircleX{8.25}{5.8}{0.60}{7.0}{9.5}
+    \scnDynCircleX{13.75}{6.4}{0.60}{12.5}{15.0}
+    \node[font=\tiny] at (8.25,4.7) {半周期\,2.5\,s};
+    \node[font=\tiny] at (13.75,5.3) {半周期\,2.5\,s（反相）};
+    \scnStart{2}{5}
+    \scnGoal{18}{5}
+    \scnDims{20}{10}
+  \end{tikzpicture}

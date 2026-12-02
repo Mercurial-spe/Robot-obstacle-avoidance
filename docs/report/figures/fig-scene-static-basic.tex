@@ -1,0 +1,24 @@
+% fig-scene-static-basic.tex —— 抽取自 tikz-scenarios.tex 的纯 tikzpicture 片段；由 main.tex 提供 tikz 宏包、库与辅助宏。
+  \begin{tikzpicture}[scale=0.45]
+    \scnField{20}{12}
+    \scnStartGoal{2}{6}{18}{6}
+    % 中央断墙（缺口 y=7.5--9.5）
+    \scnWall{9.0}{0.5}{1.0}{7.0}
+    \scnWall{9.0}{9.5}{1.0}{2.0}
+    % 直连走廊上的拦截桩
+    \scnCirc{4.8}{5.4}{0.55}
+    \scnCirc{12.0}{6.5}{0.70}
+    \scnCirc{15.5}{5.2}{0.55}
+    % 上侧绕行车道旁的桩
+    \scnCirc{5.0}{9.6}{0.70}
+    \scnCirc{12.0}{10.2}{0.60}
+    % 下侧车道上的桩
+    \scnCirc{6.5}{2.8}{0.65}
+    \scnCirc{14.0}{3.0}{0.80}
+    \scnStart{2}{6}
+    \scnGoal{18}{6}
+    % 缺口尺寸
+    \draw[\scnDimColor,<->] (10.35,7.5) -- (10.35,9.5);%
+    \node[\scnDimColor,font=\tiny,anchor=west] at (10.5,8.5) {缺口\,2\,m};
+    \scnDims{20}{12}
+  \end{tikzpicture}

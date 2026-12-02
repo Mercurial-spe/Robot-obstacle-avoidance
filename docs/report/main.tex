@@ -1,0 +1,144 @@
+% ======================================================================
+% main.tex —— 《智能机器人技术》课程实验报告：移动机器人避障实验
+% 组装依据：notes/a21-template-design.md（华南理工大学实验报告模板复刻骨架）
+%   * 正文主体是一张全宽、带边线的 longtable，复刻模板“一整块带框表格”版式；
+%   * 四框映射：实验概述 =【实验目的及要求】(s01)+【实验环境】(s02)；
+%     实验内容 = 一、实验步骤(s03)+二、实验数据(s04)+三、实验主要过程(s05~s13)；
+%     小结 = s14；指导教师评语及成绩 = 留空待填；
+%   * 各 section 文件末段不带 \\，行尾统一由本骨架在每个 \input 后的 \\ 收尾；
+%   * 插图一律 \begin{center}+\resizebox+\refstepcounter+手写题注 内联，浮动体禁止进单元格；
+%   * 编译：xelatex -interaction=nonstopmode main.tex（连跑两遍），见 build.ps1。
+% ======================================================================
+\documentclass[12pt]{ctexart}   % XeLaTeX 编译；12pt 正文，中文由 ctex 接管
+% ==================== 版面 ====================
+\usepackage[a4paper, margin=2.5cm]{geometry} % A4，四边 2.5cm（版心约 16cm 宽）
+% ==================== 宏包 ====================
+\usepackage{array}      % 表格列格式增强（>{} 前缀、\arrayrulewidth 等）
+\usepackage{longtable}  % 跨页表格：报告正文主体就是一张全宽 longtable
+\usepackage{booktabs}   % 三线表（\toprule/\midrule/\bottomrule），数据表专用
+\usepackage{graphicx}   % 插图 \includegraphics 与 \resizebox
+\usepackage{caption}    % 题注辅助（\captionsetup）；框内编号用 \refstepcounter+手写题注
+\usepackage{xcolor}     % 颜色（TikZ 示意图配色依赖）
+\usepackage{amsmath}    % equation 等数学环境
+\usepackage{amssymb}    % 数学符号
+\usepackage{tikz}       % 示意图/流程图（figures/fig-*.tex 抽取片段）
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric} % fig-system-arch / fig-sim-loop / fig-algo-flow 所需
+\usepackage[hidelinks]{hyperref} % 超链接去彩框；必须放在所有宏包之后
+\xeCJKDeclareCharClass{CJK}{"2460 -> "2473} % ①--⑳ 归入中文字体（拉丁字体无此字形）
+% ==================== TikZ 抽取片段的辅助命令 ====================
+% figures/fig-system-arch、fig-sim-loop、fig-algo-flow（抽取自 tikz-flows.tex）使用：
+\providecommand{\flowfont}{\small}
+% figures/fig-scene-*.tex 六张场景图（抽取自 tikz-scenarios.tex）使用；
+% 与原文件头部样式常量、绘图辅助宏逐字一致（\providecommand 便于按需覆盖）：
+\providecommand{\scnWallFill}{black!30}        % 静态墙体：灰
+\providecommand{\scnCircFill}{black!55}        % 静态圆障碍：深灰
+\providecommand{\scnDynFill}{gray!8}           % 动态障碍：浅底虚线框
+\providecommand{\scnStartFill}{green!55!black} % 起点 S：绿
+\providecommand{\scnGoalFill}{red!75!black}    % 终点 G：红
+\providecommand{\scnDimColor}{black!55}        % 尺寸标注
+\providecommand{\scnField}[2]{\draw[black!70,thick] (0,0) rectangle (#1,#2);}
+\providecommand{\scnDims}[2]{%
+  \draw[\scnDimColor,<->] (0,-0.8) -- (#1,-0.8);%
+  \node[\scnDimColor,font=\tiny,anchor=north] at ({#1/2},-0.9) {#1\,m};%
+  \draw[\scnDimColor,<->] (-0.8,0) -- (-0.8,#2);%
+  \node[\scnDimColor,font=\tiny,anchor=east] at (-1.05,{#2/2}) {#2\,m};}
+\providecommand{\scnWall}[4]{%
+  \fill[\scnWallFill] (#1,#2) rectangle ({#1+#3},{#2+#4});%
+  \draw[black!60,thin] (#1,#2) rectangle ({#1+#3},{#2+#4});}
+\providecommand{\scnCirc}[3]{%
+  \fill[\scnCircFill] (#1,#2) circle[radius=#3];%
+  \draw[black!70,thin] (#1,#2) circle[radius=#3];}
+\providecommand{\scnStart}[2]{%
+  \node[circle,fill=\scnStartFill,text=white,font=\scriptsize\bfseries,%
+        inner sep=1pt,minimum size=11pt] at (#1,#2) {S};}
+\providecommand{\scnGoal}[2]{%
+  \node[circle,fill=\scnGoalFill,text=white,font=\scriptsize\bfseries,%
+        inner sep=1pt,minimum size=11pt] at (#1,#2) {G};}
+\providecommand{\scnStartGoal}[4]{\draw[black!25,dotted] (#1,#2) -- (#3,#4);}
+\providecommand{\scnDynCircleX}[5]{%
+  \draw[black!60,densely dashed,<->] (#4,#2) -- (#5,#2);%
+  \fill[\scnDynFill] (#1,#2) circle[radius=#3];%
+  \draw[black,densely dashed,thick] (#1,#2) circle[radius=#3];}
+\providecommand{\scnDynRectY}[6]{%
+  \draw[black!60,densely dashed,<->] (#1,#5) -- (#1,#6);%
+  \fill[\scnDynFill] ({#1-#3/2},{#2-#4/2}) rectangle ({#1+#3/2},{#2+#4/2});%
+  \draw[black,densely dashed,thick] ({#1-#3/2},{#2-#4/2}) rectangle ({#1+#3/2},{#2+#4/2});}
+% ==================== 中文字体 ====================
+% 默认即可：ctex 在 Windows 下自动使用 fontset=windows（宋体正文、黑体加粗、楷体/仿宋可用）。
+% 如需手动指定（系统须已装相应字体），取消注释：
+% \setCJKmainfont[BoldFont=SimHei, ItalicFont=KaiTi]{SimSun} % 正文宋体，粗体映射黑体
+% \setCJKsansfont{SimHei}
+% \setCJKmonofont{FangSong}
+% ==================== 路径与细节 ====================
+\graphicspath{{figures/}}        % 插图直接写文件名：\includegraphics{image4.png}
+\captionsetup{font=small}        % 题注文字用小字
+% ---- longtable 调参：表体贴满版心、行距舒展（表单感）----
+\setlength{\LTpre}{0pt}          % 表格上方附加间距
+\setlength{\LTpost}{0pt}         % 表格下方附加间距
+\setlength{\LTleft}{0pt}         % 左缘对齐版心（默认 \fill 居中，这里要全宽）
+\setlength{\LTright}{0pt}        % 右缘对齐版心
+\renewcommand{\arraystretch}{1.4} % 行距系数，框内留白更接近纸质表单
+% ==================== PDF 元数据 ====================
+\hypersetup{
+  pdftitle={《智能机器人技术》课程实验报告——移动机器人避障实验},
+  pdfauthor={罗仲君}}
+
+\begin{document}
+% ==================== 封面 ====================
+\begin{titlepage}
+  \centering
+  \vspace*{25mm}
+  {\zihao{2}\songti 华南理工大学\par}          % 居中校名
+  \vspace{20mm}                                % \vspace：校名与题名之间
+  {\zihao{0}\heiti 《智能机器人技术》\\[0.5em]课程实验报告\par} % 特大号黑体，两行排
+  \vspace{38mm}
+  % ---- 信息栏：minipage 固定宽度左对齐，使各行冒号纵向对齐 ----
+  \begin{minipage}{120mm}
+    \zihao{-3}
+    \makebox[4.5em][s]{实\hspace{\fill}验\hspace{\fill}题\hspace{\fill}目}：\textbf{移动机器人避障实验}\\[16pt]
+    \makebox[4.5em][s]{姓\hspace{\fill}名}：罗仲君\hspace{4em}学号：200630472165\\[16pt]
+    \makebox[4.5em][s]{班\hspace{\fill}级}：06计科(2)班\hspace{4em}组别：\underline{\hspace{28mm}}\\[16pt]
+    \makebox[4.5em][s]{合\hspace{\fill}作\hspace{\fill}者}：\underline{\hspace{28mm}}\\[16pt]
+    \makebox[4.5em][s]{指\hspace{\fill}导\hspace{\fill}教\hspace{\fill}师}：\underline{\hspace{28mm}}
+  \end{minipage}
+  \vfill
+\end{titlepage}
+% titlepage 结束后页码从 1 重新起算，正文表格另起一页
+
+% ==================== 正文：全宽带边线表格 ====================
+% 单列 longtable：列宽 = 版心宽 - 两侧列间距(2\tabcolsep) - 两条边线(2\arrayrulewidth)
+% 分隔行用 \multicolumn{1}{|l|}{\textbf{…}}；每个 \input 后的 \\ 收尾该文件最后一行。
+\setcounter{table}{-1} % 抵消 longtable 环境启动时对 table 计数器的一次步进（longtable.sty L116），使框内首表为表1
+\begin{longtable}{|p{\dimexpr\textwidth-2\tabcolsep-2\arrayrulewidth}|}
+\hline
+% -------------------- 实验概述：【实验目的及要求】+【实验环境】 --------------------
+\multicolumn{1}{|l|}{\textbf{实验概述}} \\ \hline
+\input{sections/s01-aims}\\
+\input{sections/s02-env}\\ \hline
+% -------------------- 实验内容：一、实验步骤；二、实验数据；三、实验主要过程 --------------------
+\multicolumn{1}{|l|}{\textbf{实验内容}} \\ \hline
+\input{sections/s03-steps}\\
+\input{sections/s04-data}\\
+\textbf{三、实验主要过程：}\vadjust{\kern 4pt}\\ \nopagebreak
+\input{sections/s05-arch}\\
+\input{sections/s06-engine}\\
+\input{sections/s07-astar}\\
+\input{sections/s08-apf}\\
+\input{sections/s09-hybrid}\\
+\input{sections/s10-scenarios}\\
+\input{sections/s11-frontend}\\
+\input{sections/s12-api-batch}\\
+\input{sections/s13-analysis}\\ \hline
+% -------------------- 小结 --------------------
+\multicolumn{1}{|l|}{\textbf{小结}} \\ \hline
+\input{sections/s14-summary}\\ \hline
+% -------------------- 指导教师评语及成绩（内容留空） --------------------
+\pagebreak % 终审加：评语表头与内容框保持同页（本页剩余空间不足时，断点前移至小结行之后）
+\multicolumn{1}{|l|}{\textbf{指导教师评语及成绩}} \\ \hline
+评语：\\[35mm]                   % 评语留白，高度可调
+成\hspace{1em}绩：\underline{\hspace{25mm}}\hspace{8em}指导教师签名：\underline{\hspace{30mm}}\\[10pt]
+\hspace*{\fill}批阅日期：\underline{\hspace{30mm}}\hspace*{4mm}\\
+\hline
+\end{longtable}
+
+\end{document}

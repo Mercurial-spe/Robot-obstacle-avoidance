@@ -1,0 +1,59 @@
+% fig-algo-flow.tex —— 抽取自 tikz-flows.tex 的纯 tikzpicture 片段；由 main.tex 提供 tikz 宏包、库与辅助宏。
+  \begin{tikzpicture}[
+      font=\flowfont,
+      lane/.style={draw, rounded corners=3pt, align=center, inner sep=4pt,
+                   fill=blue!10, text width=40mm, minimum height=7mm},
+      stpbox/.style={draw, rounded corners=3pt, align=center, inner sep=3pt,
+                   text width=40mm, minimum height=6mm},
+      dec/.style={draw, diamond, aspect=2, inner sep=1pt, align=center},
+      arr/.style={-{Latex[length=2.2mm]}, thick},
+      darr/.style={arr, dashed},
+    ]
+    % 三个泳道标题（泳道间距按反馈标签宽度拉宽，避免标签压到相邻泳道）
+    \node[lane] (tA) at (0,0)       {A* 全局规划};
+    \node[lane] (tB) at (6.1,0)     {人工势场法（APF）};
+    \node[lane] (tC) at (11.7,0)    {A* + APF 混合};
+
+    % --- 泳道 1：A* ---
+    \node[stpbox, below=5mm of tA] (a1) {栅格化（0.1 m/格）\\障碍膨胀：半径 + 安全边距};
+    \node[stpbox, below=4mm of a1] (a2) {8 连通 A* 搜索\\（禁止切角）};
+    \node[stpbox, below=4mm of a2] (a3) {视线剪枝简化路径};
+    \node[stpbox, below=4mm of a3] (a4) {航点跟随执行\\输出 $(v,\omega)$};
+    \draw[arr] (tA) -- (a1);
+    \draw[arr] (a1) -- (a2);
+    \draw[arr] (a2) -- (a3);
+    \draw[arr] (a3) -- (a4);
+    \draw[darr] (a4.east) -- ++(2.5mm,0) |-
+      node[pos=0.2, right, align=left, font=\scriptsize]
+      {1 s 周期\\重规划\\接近障碍\\立即触发} (a2.east);
+
+    % --- 泳道 2：APF ---
+    \node[stpbox, below=5mm of tB] (b1) {目标引力 + 障碍斥力\\+ 切向涡旋分量};
+    \node[stpbox, below=4mm of b1] (b2) {合成合力 $F$};
+    \node[stpbox, below=4mm of b2] (b3) {映射为 $(v,\omega)$ 并限幅};
+    \node[dec,  below=5mm of b3] (b4) {局部极小\\被困？};
+    \node[stpbox, below=5mm of b4, fill=red!10] (b5)
+      {控制器 3 s 提示被困\\引擎 6 s 无进展判 STUCK};
+    \draw[arr] (tB) -- (b1);
+    \draw[arr] (b1) -- (b2);
+    \draw[arr] (b2) -- (b3);
+    \draw[arr] (b3) -- (b4);
+    \draw[arr] (b4) -- node[right]{是} (b5);
+    \draw[darr] (b4.east) -- ++(2.5mm,0) |-
+      node[pos=0.15, right, align=left, font=\scriptsize]
+      {否：每帧\\重算力场} (b1.east);
+
+    % --- 泳道 3：混合 ---
+    \node[stpbox, below=5mm of tC] (c1) {A* 生成全局航点};
+    \node[stpbox, below=4mm of c1] (c2) {APF 力场转向\\（航点间局部导航）};
+    \node[stpbox, below=4mm of c2] (c3)
+      {触发判断\\{\scriptsize ① 局部阻塞 1 s　② 路径接近障碍\\③ 周期检查 1 s}};
+    \node[stpbox, below=5mm of c3] (c4) {沿航点继续至\\下一航点 / 终点};
+    \draw[arr] (tC) -- (c1);
+    \draw[arr] (c1) -- (c2);
+    \draw[arr] (c2) -- (c3);
+    \draw[arr] (c3) -- node[right]{未触发} (c4);
+    \draw[darr] (c3.east) -- ++(2.5mm,0) |-
+      node[pos=0.15, right, align=left, font=\scriptsize]
+      {任一满足\\$\Rightarrow$ 重规划} (c1.east);
+  \end{tikzpicture}

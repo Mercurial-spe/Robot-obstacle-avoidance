@@ -1,0 +1,63 @@
+{\heiti 4. 人工势场法（APF）}\\[4pt]
+人工势场法不做任何全局规划：每步只读取目标与障碍物的当前位姿，一次力合成即得线速度与角速度指令，规划耗时为零；斥力只依赖障碍物当前位姿（静态与动态一致，不使用未来位置），对动态障碍物即时反应。总势场由目标引力、障碍斥力与切向涡旋分量三部分构成。\\[2pt]
+（1）目标引力为圆锥势阱对应的线性引力
+\begin{equation}
+  \mathbf{F}_{att} = k_{att}\,\bigl(\mathbf{p}_{goal}-\mathbf{p}\bigr),
+  \qquad \bigl|\mathbf{F}_{att}\bigr| = k_{att}\,d_{goal}
+  \label{eq:apf-att}
+\end{equation}\\[2pt]
+力的大小随目标距离线性增长、在目标点处衰减为零，使机器人接近目标时自然减速并停驻而非绕行打转；预设场地上引力幅值约 10--22。\\[2pt]
+（2）对每个斥力源（真实障碍物的当前位姿与四面边界墙伪障碍），当表面距离$d$小于影响半径$\eta$时施加反比核斥力
+\begin{equation}
+  \mathbf{F}_{rep}^{(i)} = \min\!\Bigl(k_{rep}\bigl(\tfrac{1}{d_i}-\tfrac{1}{\eta}\bigr),\ C_{rep}\Bigr)\hat{n}_i,
+  \qquad d_i \leftarrow \max\bigl(d_i,\ d_{floor}\bigr)
+  \label{eq:apf-rep}
+\end{equation}\\[2pt]
+距离下限$d_{floor}=0.05\ \mathrm{m}$防止$1/d$发散；单源上限$C_{rep}=200$（\texttt{repulse\_cap}）保证合力有限、映射稳定。刻意选用反比核而非反平方核：预设窄缝约$1.5\ \mathrm{m}$，反平方核在该距离上会爆炸并引起航向剧烈振荡；反比核保持通道可操纵，在$d=d_{floor}$处幅值达 58.5，远超引力而迫使接触前停车。\\[2pt]
+（3）对每个正在产生斥力的源附加沿其自身表面的切向涡旋分量
+\begin{equation}
+  \mathbf{F}_{tan}^{(i)} = k_{tan}\,\bigl|\mathbf{F}_{rep}^{(i)}\bigr|\,
+  \bigl(-\sigma_i n_{i,y},\ \sigma_i n_{i,x}\bigr)
+  \label{eq:apf-tan}
+\end{equation}\\[2pt]
+切向分量平行于源自身表面，永远不会把机器人压向障碍。滑动方向符号$\sigma_i$在首次接触时一次性决定并锁存：优先取法向与引力方向叉积的符号，即沿目标所在一侧绕行；叉积模长不超过$\varepsilon_{vor}=0.15$（\texttt{vortex\_eps}）时视为正对退化，改取矩形最近角点方向；圆、边界墙或仍退化时默认$+1$（左滑）。锁存防止角落处的符号抖动；源脱离影响范围 10 步（$0.5\ \mathrm{s}$）后锁存清除，下次接触重新决策。\\[2pt]
+（4）力到$(v,\omega)$的映射与限幅：期望航向取合力方向，$\Delta\theta$为角度回绕后的航向误差；势场力只取方向与相对大小，速度与角速度限幅约定与 A* 完全一致。
+\begin{equation}
+\begin{aligned}
+  \omega &= \mathrm{clip}\bigl(k_{\omega}\,\Delta\theta,\ \pm\omega_{\max}\bigr),
+  \qquad \lvert\Delta\theta\rvert > \theta_{stop}\ \Rightarrow\ v = 0,\\[2pt]
+  v &= \max\!\Bigl(0,\ v_{\max}\cos\Delta\theta\cdot
+    \mathrm{clip}\bigl(\tfrac{d_{goal}}{r_{slow}},\,0.25,\,1\bigr)\cdot
+    \mathrm{clip}\bigl(\tfrac{d_{\min}}{r_{gov}},\,g_{\min},\,1\bigr)\Bigr)
+\end{aligned}
+\label{eq:apf-map}
+\end{equation}\\[2pt]
+$\lvert\Delta\theta\rvert$超过\texttt{align\_stop}$=0.6\ \mathrm{rad}$时原地旋转。余弦对齐因子恒非负，机器人宁可停下也不倒退撞向正在避让的物体；目标减速因子在$r_{slow}=1.2\ \mathrm{m}$内线性降至$25\%$；接近减速因子（governor）在最近障碍表面距离小于$r_{gov}=0.8\ \mathrm{m}$时生效、下限$g_{\min}=0.35$，用以约束每步位移量，使$dt=0.05\ \mathrm{s}$的离散步进不可能一步越过障碍。\\[2pt]
+APF 控制器的全部关键常量见表~\ref{tab:apf-params}。\\[2pt]
+\begin{center}
+  {\small\renewcommand{\arraystretch}{1.05}%
+  \begin{tabular}{@{}llp{6.8cm}@{}}
+    \toprule
+    常量 & 取值 & 含义 \\
+    \midrule
+    \texttt{k\_att} & $1.0$ & 圆锥引力增益，$\lvert F_{att}\rvert = k_{att}\,d_{goal}$ \\
+    \texttt{k\_rep} & $3.0$ & 反比核斥力增益，平衡约$1.5\ \mathrm{m}$的预设窄缝 \\
+    \texttt{influence\_radius}（$\eta$） & $2.0\ \mathrm{m}$ & 斥力影响半径，与 A* 的 \texttt{safety\_margin} 膨胀尺度匹配 \\
+    \texttt{k\_tan} & $0.8$ & 涡旋增益（相对各源斥力幅值），弱于法向项 \\
+    \texttt{repulse\_cap}（$C_{rep}$） & $200$ & 单源斥力上限，保证力有限、映射稳定 \\
+    \texttt{d\_floor} & $0.05\ \mathrm{m}$ & 表面距离下限，防止$1/d$发散 \\
+    \texttt{slow\_radius}（$r_{slow}$） & $1.2\ \mathrm{m}$ & 目标减速半径，线性降至$25\%$ \\
+    \texttt{governor\_radius}（$r_{gov}$） & $0.8\ \mathrm{m}$ & 接近减速触发距离（按最近障碍表面距离计） \\
+    \texttt{governor\_min}（$g_{\min}$） & $0.35$ & 接近减速速度下限（$35\%$） \\
+    \texttt{k\_omega} & $2.5$ & 航向比例增益，与 WaypointFollower 相同 \\
+    \texttt{align\_stop}（$\theta_{stop}$） & $0.6\ \mathrm{rad}$ & 超此航向误差即原地旋转 \\
+    \texttt{trap\_steps} & $60$ 步 & $3\ \mathrm{s}$ 无有效进展触发被困提示 \\
+    \texttt{trap\_progress\_m} & $0.2\ \mathrm{m}$ & 计为“仍在进展”所需的目标逼近增量 \\
+    \texttt{free\_steps\_reset} & $10$ 步 & 脱离影响范围$0.5\ \mathrm{s}$后清除涡旋符号锁存 \\
+    \texttt{vortex\_eps}（$\varepsilon_{vor}$） & $0.15$ & 正对退化判据的叉积模长阈值 \\
+    \bottomrule
+  \end{tabular}}
+  \\[2pt]
+  \refstepcounter{table}{\small 表~\thetable\quad APF 控制器关键常量（\texttt{backend/app/algorithms/apf.py}，\texttt{APFParams}）\par}\label{tab:apf-params}
+\end{center}
+（5）APF 的固有弱点是局部极小值：引力与斥力反平行时合力为零，机器人可能在凹腔或墙体正前方停滞。本实现对此诚实处理：不实现任何逃逸策略（无随机扰动、无绕行重试），仅当连续 60 步（$60\times0.05\ \mathrm{s}=3\ \mathrm{s}$）内目标距离改善不足$0.2\ \mathrm{m}$时，一次性写入信息性被困提示（``APF trapped in a local minimum near (x, y): no goal progress for 3s; expect STUCK unless the field changes''）；该提示仅提示、不改判——绝不把失败转化为成功，也绝不掩盖引擎终态，STUCK 判定完全交给引擎的被困检测器（默认$6\ \mathrm{s}$无进展窗口），$3\ \mathrm{s}$提示先于判决、解释停滞原因；场域重新打开、进展恢复后提示自动清除。涡旋滑动已主动预防最常见的墙面死锁，被困提示只为剩余的真实陷阱兜底。\\[2pt]

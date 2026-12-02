@@ -1,0 +1,117 @@
+% ==================================================================
+% s04-data.tex —— 模板框「二、实验数据」
+% 数据来源：notes/a19-data-analysis.md（唯一数据权威来源），辅以 notes/a08、a07；
+%           六场景用时数值与答辩 PPT 第 13--14 页表一致。
+% 排版约定：notes/a21-template-design.md（longtable 单元格内、每段末 \\、
+%           禁用浮动体、数据表 booktabs 三线表 + \small 置于 center 内、
+%           表题 \refstepcounter{table}+{\heiti 表~\thetable ...}\\ 手写题注，与全文自动表号统一）。
+% ==================================================================
+\textbf{二、实验数据：}\\[4pt]
+
+{\heiti 1．实验配置与指标定义}\\[4pt]
+\hspace{2em}本节实验数据由后端批量实验模块产出：按 6 个预设场景 $\times$ 3 种算法（A* 全局规划、APF 人工势场法、A*+APF 混合）$\times$ 随机种子 1--5 的矩阵设计开展批量实验，对每个（场景、算法、种子）组合无界面完整运行一遍，一次性推进至引擎报告终态为止（批跑硬上限按超时上限折算为 $\lceil 120/0.05\rceil+1=2401$ 步），不设中途剔除。批量运行复用与实时会话完全相同的世界构建、规划器、重规划策略与控制器，并采用相同的公平性默认参数（安全边距 0.15\ m，速度上限不覆盖），保证批量结果与实机演示可比。\\[4pt]
+\hspace{2em}实验场景与参数出自提交 fb4dfba 引入的场景代码；每次批量导出 runs.csv（逐运行记录）、summary.csv（逐算法汇总）、results.json（完整结果与元数据）三级同源数据，除特别注明处外，本节各表数字均取自该批导出文件，实际导出覆盖见本节“4．数据完整性说明”。\\[4pt]
+\hspace{2em}各项指标定义如下：\\[2pt]
+(1) 成功率：终局为到达目标（reached\_goal）的运行次数除以该算法运行总数，分母包含碰撞、超时、被困、规划失败等全部失败运行；\\[2pt]
+(2) 平均用时：单次运行终止时刻 sim\_time 的算术平均。仿真时间按固定步长 0.05\ s 步进累计、与墙钟无关，单次运行超时上限 120\ s，单位 s；\\[2pt]
+(3) 平均距离：累计行驶路程 distance\_traveled 的算术平均（按速度与步长逐帧积分），单位 m；\\[2pt]
+(4) 平均碰撞：运行中由碰撞检测计得的碰撞次数 collision\_count（碰撞即终局：任一子步碰撞后运行立即终止，单次运行的碰撞次数只能为 0 或 1）在全部种子上的均值；\\[2pt]
+(5) 平均重规划：运行过程中重规划触发次数 replans（不含初次规划）在全部种子上的均值；\\[2pt]
+(6) 运行结局共五种：到达目标（reached\_goal）、碰撞（collided）、超时（timeout）、被困（stuck）、规划失败（planning\_failed，即初次规划就无可行路径、未发生任何运动）。五种结局均为数据而非异常，全部进入统计，不存在被剔除的运行。\\[4pt]
+
+{\heiti 2．六场景平均到达用时}\\[4pt]
+\hspace{2em}表~\ref{tab:s4-time} 给出六个场景下三种算法的平均到达用时（单位：s，仿真时间），数值与答辩演示文稿中的汇总表一致。\\[4pt]
+\vbox{\noindent\refstepcounter{table}{\heiti 表~\thetable\quad 六场景平均到达用时对比（单位：s）}\label{tab:s4-time}\par
+\begin{center}
+  {\small\renewcommand{\arraystretch}{1.05}%
+  \begin{tabular}{llccc}
+    \toprule
+    场景 & 场景 ID & A* & APF & 混合（A*+APF） \\
+    \midrule
+    静态基础 & static-basic & 14.40 & 18.95 & 14.80 \\
+    S 形绕桩 & static-slalom & 20.65 & 39.15 & 25.85 \\
+    动态交叉 & dynamic-crossing & 18.40 & 18.10 & 19.50 \\
+    双重动态交叉 & dynamic-double-crossing & 20.15 & 20.85 & 23.15 \\
+    混合通道\textsuperscript{\textdagger} & mixed-corridor & 14.00 & 14.15 & 14.25 \\
+    双巡逻拦截 & dynamic-patrol-line & 13.95 & 15.00 & 14.30 \\
+    \bottomrule
+  \end{tabular}}
+\end{center}}\vspace{8pt}
+\hspace{2em}注：†混合通道一行取自答辩实验记录，见“4．数据完整性说明”；混合（A*+APF）指 A* 全局规划与 APF 局部转向的组合策略（下同）；除混合通道外，其余五行的数值与选定导出目录的逐算法均值逐位一致。\\[4pt]
+\hspace{2em}从表~\ref{tab:s4-time} 可以看出：S 形绕桩的用时差异最大，A* 用时最短（20.65\ s），混合方案（25.85\ s）比 APF（39.15\ s）少用 13.30\ s；双重动态交叉中混合方案用时（23.15\ s）反而长于 APF（20.85\ s）；静态基础、动态交叉、双巡逻拦截三个场景中三种算法用时接近（同场景最大极差 4.55\ s）。\\[4pt]
+
+{\heiti 3．分场景逐算法明细统计}\\[4pt]
+\hspace{2em}表~\ref{tab:s4-basic} 至表~\ref{tab:s4-patrol} 给出已验证导出的五个场景的逐算法统计，由对应导出目录的 runs.csv 逐条聚合，并与 summary.csv、results.json 交叉复核一致。五个选定导出目录为：static-basic\_20261123\_113020（code\_version 7b33e9b）、static-slalom\_20261123\_115526（e392819）、dynamic-crossing\_20261123\_001641（309f388）、dynamic-double-crossing\_20261123\_115540（e392819）、dynamic-patrol-line\_20261123\_115543（e392819）。“结果计数”一列的五位数字依次为到达、碰撞、超时、被困、规划失败的运行次数，五项之和等于该算法运行总数；各均值均为该算法全部运行的算术平均（分母含失败运行）。\\[4pt]
+\vbox{\noindent\refstepcounter{table}{\heiti 表~\thetable\quad 静态基础（static-basic）逐算法统计（种子 1--5，共 15 次运行）}\label{tab:s4-basic}\par
+\begin{center}
+  {\small\renewcommand{\arraystretch}{1.05}%
+  \begin{tabular}{lcccccc}
+    \toprule
+    算法 & 成功率 & 平均用时 (s) & 平均距离 (m) & 平均碰撞 & 平均重规划 & 结果计数 \\
+    \midrule
+    A* & 100.00\% & 14.40 & 16.26 & 0.00 & 15.00 & 5/0/0/0/0 \\
+    APF & 100.00\% & 18.95 & 17.49 & 0.00 & 0.00 & 5/0/0/0/0 \\
+    混合 & 100.00\% & 14.80 & 16.80 & 0.00 & 24.00 & 5/0/0/0/0 \\
+    \bottomrule
+  \end{tabular}}
+\end{center}}\\[4pt]
+\vbox{\noindent\refstepcounter{table}{\heiti 表~\thetable\quad S 形绕桩（static-slalom）逐算法统计（种子 1--5，共 15 次运行）}\label{tab:s4-slalom}\par
+\begin{center}
+  {\small\renewcommand{\arraystretch}{1.05}%
+  \begin{tabular}{lcccccc}
+    \toprule
+    算法 & 成功率 & 平均用时 (s) & 平均距离 (m) & 平均碰撞 & 平均重规划 & 结果计数 \\
+    \midrule
+    A* & 100.00\% & 20.65 & 22.55 & 0.00 & 52.00 & 5/0/0/0/0 \\
+    APF & 100.00\% & 39.15 & 28.40 & 0.00 & 0.00 & 5/0/0/0/0 \\
+    混合 & 100.00\% & 25.85 & 27.83 & 0.00 & 53.00 & 5/0/0/0/0 \\
+    \bottomrule
+  \end{tabular}}
+\end{center}}\\[4pt]
+\vbox{\noindent\refstepcounter{table}{\heiti 表~\thetable\quad 动态交叉（dynamic-crossing）逐算法统计（种子 1--3，共 9 次运行）}\label{tab:s4-crossing}\par
+\begin{center}
+  {\small\renewcommand{\arraystretch}{1.05}%
+  \begin{tabular}{lcccccc}
+    \toprule
+    算法 & 成功率 & 平均用时 (s) & 平均距离 (m) & 平均碰撞 & 平均重规划 & 结果计数 \\
+    \midrule
+    A* & 100.00\% & 18.40 & 19.92 & 0.00 & 25.00 & 3/0/0/0/0 \\
+    APF & 100.00\% & 18.10 & 19.77 & 0.00 & 0.00 & 3/0/0/0/0 \\
+    混合 & 100.00\% & 19.50 & 19.81 & 0.00 & 24.00 & 3/0/0/0/0 \\
+    \bottomrule
+  \end{tabular}}
+\end{center}}\\[4pt]
+\vbox{\noindent\refstepcounter{table}{\heiti 表~\thetable\quad 双重动态交叉（dynamic-double-crossing）逐算法统计（种子 1--5，共 15 次运行）}\label{tab:s4-double}\par
+\begin{center}
+  {\small\renewcommand{\arraystretch}{1.05}%
+  \begin{tabular}{lcccccc}
+    \toprule
+    算法 & 成功率 & 平均用时 (s) & 平均距离 (m) & 平均碰撞 & 平均重规划 & 结果计数 \\
+    \midrule
+    A* & 100.00\% & 20.15 & 20.99 & 0.00 & 59.00 & 5/0/0/0/0 \\
+    APF & 100.00\% & 20.85 & 21.12 & 0.00 & 0.00 & 5/0/0/0/0 \\
+    混合 & 100.00\% & 23.15 & 22.15 & 0.00 & 52.00 & 5/0/0/0/0 \\
+    \bottomrule
+  \end{tabular}}
+\end{center}}\\[4pt]
+\vbox{\noindent\refstepcounter{table}{\heiti 表~\thetable\quad 双巡逻拦截（dynamic-patrol-line）逐算法统计（种子 1--5，共 15 次运行）}\label{tab:s4-patrol}\par
+\begin{center}
+  {\small\renewcommand{\arraystretch}{1.05}%
+  \begin{tabular}{lcccccc}
+    \toprule
+    算法 & 成功率 & 平均用时 (s) & 平均距离 (m) & 平均碰撞 & 平均重规划 & 结果计数 \\
+    \midrule
+    A* & 100.00\% & 13.95 & 15.72 & 0.00 & 26.00 & 5/0/0/0/0 \\
+    APF & 100.00\% & 15.00 & 15.88 & 0.00 & 0.00 & 5/0/0/0/0 \\
+    混合 & 100.00\% & 14.30 & 15.94 & 0.00 & 25.00 & 5/0/0/0/0 \\
+    \bottomrule
+  \end{tabular}}
+\end{center}}\vspace{8pt}
+{\heiti 4．数据完整性说明}\\[4pt]
+\hspace{2em}为便于核对与复现，本节对数据覆盖范围作如实说明：\\[2pt]
+(1) 动态交叉仅含 3 个种子：选定导出目录 dynamic-crossing\_20261123\_001641 只包含种子 1、2、3（9 次运行），表~\ref{tab:s4-time} 与表~\ref{tab:s4-crossing} 中该场景的三列均值即来自这 3 个种子；与“每场景 5 种子”的口径相比缺少种子 4、5（2 种子 $\times$ 3 算法 = 6 次运行）。\\[4pt]
+(2) 混合通道（mixed-corridor）无 CSV 导出：后端场景库中存在该预设，但导出目录 exports/ 下没有任何属于它的导出记录（已全盘搜索确认），表~\ref{tab:s4-time} 中该行数字（14.00 / 14.15 / 14.25）取自答辩实验记录，无法溯源到数据文件；与“每场景 5 种子”的口径相比缺少 15 次运行。\\[4pt]
+(3) 可验证的运行总数为 69 次而非 90 次：批量实验按“6 场景 $\times$ 3 算法 $\times$ 5 种子”计划 90 次运行，其中 69 次（$15+15+9+15+15$，表~\ref{tab:s4-basic} 至表~\ref{tab:s4-patrol}）有导出记录，且这 69 次全部到达目标、碰撞总数为 0、超时 0、被困 0、规划失败 0；其余 21 次（混合通道 15 次、动态交叉种子 4--5 共 6 次）无导出数据支撑。答辩演示文稿“90 次全部到达、0 碰撞”的表述应按此口径理解。\\[4pt]
+(4) 各种子的结果逐位相同，标准差为 0：批量运行器采用确定性设计，同一（场景、算法）组合下 5 个种子的 sim\_time、distance\_traveled、collision\_count、replans 逐位完全相同（例如 S 形绕桩 APF 的 5 个种子均为 39.15\ s / 28.40\ m），即同一轨迹被重复记录 5 次，更换种子并未改变任何结果；因此各表中不存在种子间方差，若列出用时标准差则恒为 0.00。这 5 个种子不构成 5 个独立统计样本，0.00 的标准差不应解读为“波动极小”。\\[4pt]
+(5) S 形绕桩数据来自参数修正后的运行：该场景共有 4 份导出目录，前 3 份（时间戳 115132、115210、115244）为早期参数，APF 全部 5 个种子被困（用时 21.15\ s、行驶 13.24\ m，均值 APF = 21.15、A* = 21.60、混合 = 27.10，与表~\ref{tab:s4-slalom} 不符）；表~\ref{tab:s4-slalom} 采用第 2 道门上移（提交 fb4dfba）之后的最终目录 115526。\\[4pt]
+(6) 数据生成时间早于提交时间：5 个选定导出于 2026-11-23 11:30--11:55 生成，results.json 记录的 code\_version 为 7b33e9b、e392819、309f388，而提交 fb4dfba 的时间为同日 15:05，即数据由工作区中尚未提交的场景代码产出、随后才以 fb4dfba 入库，因此更准确的表述是“数据出自 fb4dfba 引入的场景代码”。

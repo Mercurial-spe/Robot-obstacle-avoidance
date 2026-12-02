@@ -1,0 +1,12 @@
+% fig-scene-dynamic-crossing.tex —— 抽取自 tikz-scenarios.tex 的纯 tikzpicture 片段；由 main.tex 提供 tikz 宏包、库与辅助宏。
+  \begin{tikzpicture}[scale=0.4]
+    \scnField{24}{12}
+    \scnStartGoal{2}{6}{22}{6}
+    % 动态矩形立柱：虚线轨道 = 中心运动范围，柱体画在行程中点
+    \scnDynRectY{12.0}{6.1}{1.0}{2.0}{1.6}{10.6}
+    \node[font=\tiny,anchor=west] at (12.6,8.3) {半周期\,5\,s};
+    \node[font=\tiny,anchor=west] at (12.6,9.7) {行程\,9\,m};
+    \scnStart{2}{6}
+    \scnGoal{22}{6}
+    \scnDims{24}{12}
+  \end{tikzpicture}

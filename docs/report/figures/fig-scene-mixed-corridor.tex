@@ -1,0 +1,21 @@
+% fig-scene-mixed-corridor.tex —— 抽取自 tikz-scenarios.tex 的纯 tikzpicture 片段；由 main.tex 提供 tikz 宏包、库与辅助宏。
+  \begin{tikzpicture}[scale=0.45]
+    \scnField{20}{10}
+    \scnStartGoal{2}{5}{18}{5}
+    % 两道门（上下接壁）
+    \scnWall{5.0}{0.0}{1.0}{3.4}
+    \scnWall{5.0}{7.6}{1.0}{2.4}
+    \scnWall{14.0}{0.0}{1.0}{3.4}
+    \scnWall{14.0}{7.6}{1.0}{2.4}
+    % 通道内静态障碍
+    \scnCirc{9.0}{7.0}{0.50}
+    % 通道内水平巡逻的动态障碍（画在行程中点 x=11）
+    \scnDynCircleX{11.0}{5.5}{0.60}{9.5}{12.5}
+    \node[font=\tiny] at (11.0,4.55) {半周期\,2.5\,s};
+    \scnStart{2}{5}
+    \scnGoal{18}{5}
+    % 通道净宽
+    \draw[\scnDimColor,<->] (6.35,3.4) -- (6.35,7.6);%
+    \node[\scnDimColor,font=\tiny,anchor=west] at (6.5,5.5) {净宽\,4.2\,m};
+    \scnDims{20}{10}
+  \end{tikzpicture}

@@ -1,0 +1,8 @@
+% s05-arch.tex —— 「三、实验主要过程」第一小节：系统总体设计与架构
+% 约定：longtable 单元格内；每段末 \\ 收尾（末段不加，由骨架收尾）；禁 \section 与浮动体。
+{\heiti 1. 系统总体设计与架构}\vadjust{\kern 4pt}\\ \nopagebreak
+本实验平台的第一条设计原则是把仿真状态的唯一真相来源放在后端：机器人位姿、障碍物运动、碰撞与终局判定全部由 Python 仿真引擎以固定时间步（dt = 0.05\ s）推进计算，前端不维护任何平行的物理状态。React 页面只承担两件事：经 REST 发送创建会话、开始/暂停/单步等命令，以及整帧渲染后端经 WebSocket 以约 15\ Hz 推送的快照；机器人运动完全由快照驱动，展示层不做插值与平滑（前端实现见第 7 小节），保证屏幕所见即引擎中的真实状态，实验读数不因展示层而失真。\\
+在此原则下，系统自上而下分为四层：React/Konva 前端（Konva 画布渲染地图与轨迹，Recharts 绘制实验对比图表）、REST/WebSocket 通信层、FastAPI 接口层与 Python 仿真引擎层，总体结构与数据流向如图~\ref{fig:system-arch} 所示。\\
+\begin{center}\resizebox{0.92\linewidth}{!}{\input{figures/fig-system-arch}}\\[2pt]\refstepcounter{figure}{\small 图~\thefigure\quad 系统总体架构\par}\label{fig:system-arch}\end{center}\\[4pt]
+接口层把应用状态映射为前端可用的数据：REST 端点覆盖场景与算法注册表查询、会话创建、运行命令、场景编辑与批量实验入口，WebSocket 端点按会话订阅快照流；Pydantic 传输模型与前端 TypeScript 类型一一对应，构成前后端契约。引擎层按职责分块：simulation/ 负责固定时间步推进、unicycle 运动学与子步进碰撞检测；algorithms/ 中的 A*、APF 与 A*+APF 混合三种算法经统一接口只读取障碍物当前位姿、输出速度指令，不预知未来轨迹，也不改写场景与判定结果；scenarios/ 管理六个预设场景及其种子；experiments/ 复用同一引擎无界面地批量运行并导出 CSV/JSON 结果，其入口经 asyncio.to\_thread 移入工作线程，秒级批处理不阻塞事件循环，实时会话照常步进。这样的依赖边界使仿真核心与批量实验均可脱离图形界面独立运行，更换前端也不影响后端接口与实验口径。\\
+可复现性由随机种子贯穿全系统保证：创建会话时显式指定 seed，动态障碍物的运动是仿真时间的纯函数，同一种子下同一场景与算法的运行结果逐位一致（planning\_ms 为墙钟计时，不在此列）；并排对跑视图令两个会话共享场景与种子、同步接收命令，实现同帧对跑；批量实验按（算法$\times$种子）网格组织、每个组合无界面完整跑一遍（批量规模与实现见第 8 小节），种子与代码版本一并写入导出的 results.json 元数据，构成结果的可复现锚点。

@@ -1,0 +1,50 @@
+% fig-system-arch.tex —— 抽取自 tikz-flows.tex 的纯 tikzpicture 片段；由 main.tex 提供 tikz 宏包、库与辅助宏。
+  \begin{tikzpicture}[
+      font=\flowfont,
+      node distance=6mm and 8mm,
+      blk/.style={draw, rounded corners=3pt, align=center, inner sep=4pt},
+      lay/.style={blk, fill=blue!8},
+      eng/.style={blk, fill=orange!12},
+      mod/.style={blk, fill=gray!10, text width=27mm, minimum height=11mm},
+      exp/.style={blk, fill=green!10, text width=30mm},
+      arr/.style={-{Latex[length=2.2mm]}, thick},
+      darr/.style={arr, dashed},
+    ]
+    \node[lay, text width=72mm] (react)
+      {React 前端\\[1pt]{\scriptsize Konva 画布（地图与轨迹）+ Recharts 图表（实验对比）}};
+    \node[lay, below=15mm of react, text width=72mm] (api)
+      {FastAPI 会话与实验 API};
+    \node[eng, below=14mm of api, text width=66mm] (engine)
+      {Python 仿真引擎\\[1pt]{\scriptsize 固定时间步 dt = 0.05 s}};
+
+    % 前端 <-> API 双向通道
+    \draw[arr] ([xshift=-22mm]react.south) --
+      node[left, align=center]{REST 命令\\{\scriptsize 开始/暂停/单步/参数}}
+      ([xshift=-22mm]api.north);
+    \draw[arr] ([xshift=22mm]api.north) --
+      node[right, align=center]{WebSocket 快照\\{\scriptsize 状态帧驱动渲染}}
+      ([xshift=22mm]react.south);
+    \draw[arr] (api) -- (engine);
+
+    % 引擎下挂的四个模块
+    \node[mod, below=12mm of engine.south, xshift=-46mm] (robot)
+      {Robot 模型\\{\scriptsize unicycle 运动学}};
+    \node[mod, right=4mm of robot] (coll)
+      {碰撞检测\\{\scriptsize 子步进防穿透}};
+    \node[mod, right=4mm of coll] (algo)
+      {A* · APF · 混合\\{\scriptsize 输出 $(v,\omega)$}};
+    \node[mod, right=4mm of algo] (dyn)
+      {动态障碍\\{\scriptsize 时间纯函数}};
+    \foreach \m in {robot,coll,algo,dyn} {
+      \draw[arr] (\m.north |- engine.south) -- (\m.north);
+    }
+
+    % 引擎旁路：批量实验与结果导出（置于 API 层右侧，避免压住下方模块行的「动态障碍」）
+    \node[exp, right=14mm of api] (batch)
+      {批量实验\\{\scriptsize 无界面复用同一引擎}};
+    \node[exp, below=8mm of batch] (export)
+      {结果导出\\{\scriptsize CSV / JSON}};
+    \draw[darr] (api.east) -- node[above]{实验入口} (batch.west);
+    \draw[arr] (engine.east) -- ([xshift=-7mm]batch.south);
+    \draw[arr] (batch) -- (export);
+  \end{tikzpicture}

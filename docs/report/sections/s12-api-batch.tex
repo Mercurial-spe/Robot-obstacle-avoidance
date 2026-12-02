@@ -1,0 +1,39 @@
+{\heiti 8. 会话 API 与批量实验系统}\vadjust{\kern 4pt}\\ \nopagebreak
+后端接口层基于 FastAPI 实现：REST 负责命令、查询与批量实验等请求响应式交互，WebSocket 负责实时快照推送，二者共享同一个内存态会话存储单例 \texttt{SessionStore}，主要端点见表~\ref{tab:rest-endpoints}。会话创建时校验算法名与场景 ID，生成 12 位十六进制会话标识并启动专属实时循环；会话状态在 idle、running、paused、finished、error 五态间迁移，由 \texttt{start}、\texttt{pause}、\texttt{step}、\texttt{reset} 四个命令驱动（\texttt{reset} 会丢弃场景编辑、恢复原始预设）。\\[2pt]
+{\setlength{\topsep}{0pt}\setlength{\partopsep}{0pt}%
+\begin{center}
+  {\small\renewcommand{\arraystretch}{0.98}%
+  \begin{tabular}{@{}p{1.1cm}p{7.4cm}p{5.6cm}@{}}
+    \toprule
+    方法 & 路径 & 功能 \\
+    \midrule
+    GET & \texttt{/api/algorithms} & 算法注册表（算法 ID 与中文显示名） \\
+    GET & \texttt{/api/scenarios} & 预设场景清单（尺寸、是否含动态障碍） \\
+    POST & \texttt{/api/sessions} & 创建会话（场景、算法、种子、倍率、安全边距、速度上限），返回初始快照 \\
+    POST & \texttt{/api/sessions/\{id\}/commands} & 会话命令 \texttt{start}/\texttt{pause}/\texttt{step}/\texttt{reset}，返回执行后快照 \\
+    PUT & \texttt{/api/sessions/\{id\}/scene} & 整场景替换（障碍物、起点、终点），仅 idle/paused 接受 \\
+    GET & \texttt{/api/sessions/\{id\}/plan-info} & 规划内部信息：栅格、扩展节点、路径、膨胀半径 \\
+    POST & \texttt{/api/experiments/batch} & 无头批量实验（算法 $\times$ 种子），聚合指标并导出文件 \\
+    \bottomrule
+  \end{tabular}}
+  \\[2pt]
+  \refstepcounter{table}{\small 表~\thetable\quad 会话与批量实验 REST 端点清单（统一前缀 \texttt{/api}）\par}\label{tab:rest-endpoints}
+\end{center}}\\[4pt]
+实时模式由每会话专属的 15 Hz 墙钟循环驱动：循环按墙钟债务模型把流逝的真实时间乘以倍速、除以步长 0.05\ s，折算出应推进的步数；暂停期间基准持续对齐当前时刻，因此暂停不积欠、恢复不跳变。单轮追赶上限 100 步（即 5\ s 仿真时间），超出的债务被有意丢弃，防止卡顿后机器人瞬移穿墙。每轮循环向所有订阅者广播一帧快照，帧内容为：会话状态与引擎终态、机器人位姿、四类障碍物的当前位置、速度与运动参数、当前规划路径、已走轨迹、五项实时指标（距离、用时、规划耗时、重规划、碰撞）以及 APF 合力；接入先推一帧保证秒开，每客户端仅缓冲 4 帧，满则丢帧不阻塞仿真循环。\\[4pt]
+场景编辑是一个带回滚的事务：\texttt{PUT} 请求对障碍物、起点与终点做整体替换，仅 idle/paused 被接受，运行或终局状态返回 409 \texttt{scene\_locked}；起终点必须使机器人圆盘整体落在场地内（此校验考虑机器人半径，而引擎每步的边界检查为圆心级判定，两者阈值不同），越界返回 400 \texttt{invalid\_scene}；应用新场景并重建世界后若规划失败，则恢复旧场景并再次重置，失败编辑不留半成品世界，且编辑仅存活于当前会话。\\[4pt]
+批量实验系统与实时会话复用同一套引擎：无头运行器构造与在线完全相同的会话对象（同一世界构建、规划器、重规划策略与推进引擎），按超时秒数换算步数上限，一次性无界面推进至引擎终态，因此同一（场景，算法，种子）组合的批跑结果与实时运行不会发散。单批最多 4 个算法 $\times$ 20 个种子（注册表现有 3 个算法），越界请求由传输模型与领域校验双层拒绝；批处理经 \texttt{asyncio.to\_thread} 移入工作线程，不阻塞事件循环上的实时会话。每次运行如实记录五种终态之一：\texttt{reached\_goal}、\texttt{collided}、\texttt{timeout}、\texttt{stuck}，以及首规划即无可行路径的 \texttt{planning\_failed}——失败是数据而非异常，全部进入聚合统计。\\[4pt]
+\begin{center}
+  {\small\renewcommand{\arraystretch}{1.05}%
+  \begin{tabular}{@{}p{2.4cm}p{2.2cm}p{9.0cm}@{}}
+    \toprule
+    文件 & 粒度 & 内容 \\
+    \midrule
+    \texttt{runs.csv} & 每次 run 一行 & 8 列扁平指标：算法、种子、终态、仿真用时、行驶距离、碰撞数、规划耗时、重规划次数 \\
+    \texttt{summary.csv} & 每算法一行 & 15 列聚合指标：成功率、平均/中位用时、平均距离、碰撞、规划耗时、重规划次数与 5 类终态计数 \\
+    \texttt{results.json} & 两级 + 元数据 & \texttt{metadata}/\texttt{runs}/\texttt{summary} 三键完整负载，终态计数嵌套为 \texttt{outcome\_counts} 对象 \\
+    \bottomrule
+  \end{tabular}}
+  \\[2pt]
+  \refstepcounter{table}{\small 表~\thetable\quad 批量实验的三种导出文件\par}\label{tab:export-files}
+\end{center}\\[4pt]
+汇总按算法进行：成功率的分母包含全部失败运行，另给平均/中位用时、距离、碰撞、规划耗时与重规划次数的均值；相同输入下除墙钟实测的规划耗时外，其余字段均可逐位复现。结果导出为三种文件（见表~\ref{tab:export-files}），存于以场景 ID 与时间戳命名的目录；\texttt{results.json} 的 \texttt{metadata} 记录场景 ID、算法列表、种子列表、UTC 导出时刻、后端 git 短哈希 \texttt{code\_version} 与运行总数 \texttt{run\_count}，足以完整追溯一次实验的地图、算法组合、种子集与代码版本。
