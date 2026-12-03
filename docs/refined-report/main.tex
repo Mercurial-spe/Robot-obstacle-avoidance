@@ -11,7 +11,7 @@
 \renewcommand{\refname}{参考文献}
 \setcounter{tocdepth}{3}
 \setlength{\emergencystretch}{2em}
-\hypersetup{pdftitle={移动机器人避障实验},bookmarksnumbered=true}
+\hypersetup{pdftitle={移动机器人避障实验},pdfauthor={肖湘玺},bookmarksnumbered=true}
 
 \newcommand{\reportfield}[1]{\makebox[5em][l]{#1}：}
 \newcommand{\figurepanel}[3]{%
@@ -61,10 +61,10 @@
   \begin{minipage}{124mm}
     \zihao{-3}
     \reportfield{实验题目}\textbf{移动机器人避障实验}\\[16pt]
-    \reportfield{姓名}\underline{\hspace{29mm}}\quad 学号：\underline{\hspace{36mm}}\\[16pt]
-    \reportfield{班级}\underline{\hspace{29mm}}\quad 组别：\underline{\hspace{36mm}}\\[16pt]
-    \reportfield{合作者}\underline{\hspace{29mm}}\\[16pt]
-    \reportfield{指导教师}\underline{\hspace{29mm}}
+    \reportfield{姓名}\makebox[29mm][l]{肖湘玺}\quad 学号：202330451951\\[16pt]
+    \reportfield{班级}\makebox[29mm][l]{网络工程}\quad 组别：13组\\[16pt]
+    \reportfield{合作者}席尉哲\\[16pt]
+    \reportfield{指导教师}李方
   \end{minipage}
   \vfill
 \end{titlepage}
@@ -288,6 +288,9 @@ $\clip$ 表示将数值限制在给定区间。航向误差超过 $0.6\,\mathrm{
 例如，当前航点距车心 $2.0\,\mathrm{m}$ 时，沿航点方向的自由引力为 $2.0$。若障碍产生斥力，且合力的前向投影降至 $0.5$ 以下，当前一步计为受阻。合力仍可能有横向分量，机器人可以尝试沿障碍表面通过。前向投影恢复时，连续受阻计数清零。
 
 在交错门洞场景中，全局层可先把航点放在墙体缺口附近，局部层依次以这些航点为目标，合力方向随沿途圆桩的位置而变化。在动态交叉中，即使障碍尚未进入当前路段，局部层也会在它进入势场影响区时调整速度和朝向。若运动障碍持续挡在中间航点方向上，阻塞判据再请求全局层更新路线。这两种场景分别利用了航点的空间引导和势场的即时响应。
+
+\clearpage
+\input{apf-tuning}
 
 \clearpage
 \subsection{测试设计与验证}
