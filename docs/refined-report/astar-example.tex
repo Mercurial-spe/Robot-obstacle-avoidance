@@ -1,0 +1,47 @@
+\subsubsection{搜索步骤与栅格演示}
+
+\begin{reportalgorithm}{A* 搜索与航点生成}{alg:astar}
+\textbf{输入}\quad 当前地图、起点格 $s$、目标格 $t$\\
+\textbf{输出}\quad 航点序列，或规划失败
+
+\smallskip
+\begin{tabular}{@{}r@{\hspace{1em}}p{.88\linewidth}@{}}
+  \algline{0}{膨胀障碍物。若起点或目标格被占据，返回规划失败。}
+  \algline{0}{令 $g(s)\gets 0$，将 $s$ 按 $f(s)=h(s)$ 加入待扩展队列。}
+  \algline{0}{\textbf{当}队列非空\textbf{时}}
+  \algline{1}{取出 $f$ 最小的节点 $c$。若 $c$ 已扩展则跳过，否则标记为已扩展。}
+  \algline{1}{\textbf{若} $c=t$，沿前驱回溯路径，合并可直达路段，返回航点。}
+  \algline{1}{\textbf{对每个}在地图内且空闲的八连通邻格 $n$}
+  \algline{2}{若为对角移动且两侧正交格中有占据格，跳过 $n$。}
+  \algline{2}{计算候选代价 $g'=g(c)+\operatorname{cost}(c,n)$。}
+  \algline{2}{\textbf{若} $g'$ 小于 $n$ 的已知代价，更新 $g(n)$ 与前驱。}
+  \algline{3}{以 $g(n)+h(n)$ 为优先级将 $n$ 加入队列。}
+  \algline{0}{队列耗尽时返回规划失败。}
+\end{tabular}
+\end{reportalgorithm}
+
+\textbf{一次邻格扩展示例。}图~\ref{fig:astar-example} 中，起点 $S=(0,1)$、当前格 $c=(1,1)$、目标格 $G=(4,2)$，当前累计代价为 $g(c)=1$。向右移动到 $E=(2,1)$ 后，$g(E)=2$，剩余两格横向与一格纵向距离给出 $h(E)=1+\sqrt{2}$，所以 $f(E)=3+\sqrt{2}$。
+
+\begin{center}
+\begin{tikzpicture}[x=12mm,y=12mm,>=Stealth,font=\small]
+  \fill[blue!8] (2,1) rectangle (3,2);
+  \fill[black!63] (1,2) rectangle (2,3);
+  \fill[teal!14] (4,2) rectangle (5,3);
+  \draw[step=1,black!35] (0,0) grid (5,3);
+  \node[white] at (1.5,2.5) {占据};
+  \node at (.5,1.5) {$S$};
+  \node at (1.5,1.5) {$c$};
+  \node[blue!70!black] at (2.5,1.5) {$E$};
+  \node[red!70!black] at (2.5,2.5) {$D$};
+  \node at (4.5,2.5) {$G$};
+  \draw[->,blue!75!black,very thick,shorten >=6pt,shorten <=6pt]
+    (1.5,1.5) -- (2.5,1.5);
+  \draw[->,red!75!black,thick,dashed,shorten >=6pt,shorten <=6pt]
+    (1.5,1.5) -- (2.5,2.5);
+  \node[anchor=west,blue!70!black] at (5.25,1.85) {实线：允许扩展};
+  \node[anchor=west,red!70!black] at (5.25,1.15) {虚线：禁止切角};
+\end{tikzpicture}
+\captionof{figure}{A* 邻格扩展中的对角通行检查}\label{fig:astar-example}
+\end{center}
+
+右上方的候选邻格 $D=(2,2)$ 本身空闲，但 $c$ 上方的正交邻格已被占据，因此这次对角移动在计算候选代价前就被剔除。图~\ref{fig:astar} 的完整搜索反复执行这一检查，直至目标格出队并生成可跟踪的航点。

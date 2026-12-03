@@ -1,0 +1,40 @@
+\subsubsection{单步控制与力矢量演示}
+
+\begin{reportalgorithm}{APF 单步局部控制}{alg:apf}
+\textbf{输入}\quad 车心位置 $\mathbf p$、航向 $\theta$、目标 $\mathbf p_t$、当前障碍与场地边界\\
+\textbf{输出}\quad 本时间步的线速度 $v$ 和角速度 $\omega$
+
+\smallskip
+\begin{tabular}{@{}r@{\hspace{1em}}p{.88\linewidth}@{}}
+  \algline{0}{令 $\mathbf F\gets k_{\mathrm{att}}(\mathbf p_t-\mathbf p)$，$d_{\min}\gets\infty$。}
+  \algline{0}{\textbf{对每个}障碍物和场地边界}
+  \algline{1}{求表面距离 $d_i$ 和外法向 $\mathbf n_i$。若 $d_i\ge\eta$，跳过当前斥力源。}
+  \algline{1}{更新 $d_{\min}$，由反距离核计算斥力系数 $q_i$。}
+  \algline{1}{若首次接近此斥力源，按目标方位选定绕行方向 $\sigma_i$。}
+  \algline{1}{令 $\mathbf F\gets \mathbf F+q_i\mathbf n_i+k_{\mathrm{tan}}q_iR_{\sigma_i\pi/2}\mathbf n_i$。}
+  \algline{0}{更新离开计时，清除持续离开影响区的斥力源所对应的绕行方向。}
+  \algline{0}{\textbf{若}合力近零，输出 $(0,0)$ 并结束本步。}
+  \algline{0}{由合力方向计算航向误差 $\Delta\theta$，求限幅后的角速度 $\omega$。}
+  \algline{0}{\textbf{若}航向误差超阈值，令 $v\gets0$。否则按控制律计算线速度。}
+  \algline{0}{返回 $(v,\omega)$。}
+\end{tabular}
+\end{reportalgorithm}
+
+\textbf{单障碍算例。}以车心为局部原点，设航向沿 $x$ 正向，目标相对位置为 $(6,0)\,\mathrm{m}$。圆障碍中心相对位置为 $(0,0.80)\,\mathrm{m}$，半径 $0.30\,\mathrm{m}$，其余斥力源在影响范围之外。障碍表面距离为 $0.50\,\mathrm{m}$，斥力幅值为 $4.5$，方向朝下。首次接近时选择朝右的切向分量，幅值为 $0.8\times4.5=3.6$。图~\ref{fig:apf-vectors} 将三个分量首尾相接。
+
+\begin{center}
+\begin{tikzpicture}[x=8mm,y=8mm,>=Stealth,font=\small,
+  force/.style={-{Stealth[length=2.5mm]},very thick}]
+  \coordinate (O) at (0,0);
+  \coordinate (A) at (6,0);
+  \coordinate (B) at (6,-4.5);
+  \coordinate (C) at (9.6,-4.5);
+  \draw[force,blue!75!black] (O) -- node[midway,above] {引力 $(6,0)$} (A);
+  \draw[force,red!70!black] (A) -- node[pos=.39,right] {斥力 $(0,-4.5)$} (B);
+  \draw[force,teal!75!black] (B) -- node[midway,below] {切向 $(3.6,0)$} (C);
+  \draw[force,violet!85!black] (O) -- node[pos=.39,below left] {合力 $(9.6,-4.5)$} (C);
+\end{tikzpicture}
+\captionof{figure}{单障碍场景中的势场分量与合力}\label{fig:apf-vectors}
+\end{center}
+
+合力对应的期望航向约为 $-0.44\,\mathrm{rad}$，使机器人向右下方转向。代入控制律得到 $v\approx0.68\,\mathrm{m/s}$、$\omega\approx-1.10\,\mathrm{rad/s}$。下一步更新车心与障碍的相对位置后，再计算新的运动指令。

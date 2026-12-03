@@ -1,0 +1,481 @@
+\documentclass[UTF8,12pt,fontset=fandol]{ctexart}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,booktabs,caption,graphicx,xcolor,pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\captionsetup{font=small,labelfont=bf,hypcap=false}
+\renewcommand{\arraystretch}{1.25}
+\renewcommand{\refname}{参考文献}
+\setcounter{tocdepth}{3}
+\setlength{\emergencystretch}{2em}
+\hypersetup{pdftitle={移动机器人避障实验},bookmarksnumbered=true}
+
+\newcommand{\reportfield}[1]{\makebox[5em][l]{#1}：}
+\newcommand{\figurepanel}[3]{%
+  \begin{minipage}[t]{#1}
+    \centering\includegraphics[width=\linewidth]{#2}\par
+    \smallskip\small #3
+  \end{minipage}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\reportfigure}[4]{%
+  \begin{center}
+    \begin{minipage}{\linewidth}
+      \centering
+      \includegraphics[width=#1]{#2}
+      \captionof{figure}{#3}\label{#4}
+    \end{minipage}
+  \end{center}}
+\newcounter{reportalgorithm}
+\newcounter{algorithmstep}
+\newcommand{\algline}[2]{%
+  \stepcounter{algorithmstep}\thealgorithmstep &
+  \hspace*{#1em}#2\\}
+\newenvironment{reportalgorithm}[2]{%
+  \par\medskip\noindent
+  \begin{minipage}{\linewidth}
+  \refstepcounter{reportalgorithm}\label{#2}%
+  {\color{blue!55!black}\hrule height .8pt}
+  \smallskip\textbf{算法 \thereportalgorithm\quad #1}\par\smallskip
+  {\color{black!35}\hrule height .4pt}
+  \smallskip\small
+  \setcounter{algorithmstep}{0}%
+}{%
+  \par\smallskip
+  {\color{blue!55!black}\hrule height .8pt}
+  \end{minipage}
+  \par\medskip
+}
+
+\begin{document}
+\pagenumbering{gobble}
+\begin{titlepage}
+  \centering
+  \vspace*{25mm}
+  {\zihao{2}\songti 华南理工大学\par}
+  \vspace{20mm}
+  {\zihao{0}\heiti 《智能机器人技术》\\[0.5em]课程实验报告\par}
+  \vspace{36mm}
+  \begin{minipage}{124mm}
+    \zihao{-3}
+    \reportfield{实验题目}\textbf{移动机器人避障实验}\\[16pt]
+    \reportfield{姓名}\underline{\hspace{29mm}}\quad 学号：\underline{\hspace{36mm}}\\[16pt]
+    \reportfield{班级}\underline{\hspace{29mm}}\quad 组别：\underline{\hspace{36mm}}\\[16pt]
+    \reportfield{合作者}\underline{\hspace{29mm}}\\[16pt]
+    \reportfield{指导教师}\underline{\hspace{29mm}}
+  \end{minipage}
+  \vfill
+\end{titlepage}
+
+\pagenumbering{roman}
+\pagestyle{plain}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\section{实验概述}
+
+\subsection{实验目的及要求}
+
+本实验研究移动机器人在包含静态与动态障碍物的二维环境中如何绕行到达目标。比较三种策略：基于栅格的 A* 全局规划、人工势场法（Artificial Potential Field，APF），以及结合全局航点与局部势场的混合方法。实验关注全局路径信息能否减少静态障碍间的绕行，以及局部响应能否改善运动障碍附近的控制。移动机器人路径规划的主要方法和应用背景见文献~\cite{review}。
+
+三种方法使用相同的机器人模型、初始位姿、运动约束与碰撞判据。机器人在每个仿真步根据当前环境作出决策。实验记录到达、碰撞、超时、被困和规划失败，并用行驶距离、仿真用时和重规划次数描述各方法的表现。
+
+\subsection{实验环境}
+
+实验采用二维离散时间仿真。Python 仿真服务负责地图、运动积分、碰撞检测与控制算法，浏览器工作台负责交互和绘图。交互演示与批量评测共用同一套仿真规则，可以用轨迹解释单次运行，再用批量记录核对对照结果。
+
+\section{仿真平台与实验设计}
+
+\subsection{系统组成}
+
+浏览器通过 HTTP 将场景选择、算法切换和运行控制等操作提交给仿真服务。仿真服务逐步更新机器人和障碍物状态，并通过 WebSocket 实时推送位姿与轨迹。批量评测直接使用同一仿真引擎，保存逐次运行记录和统计结果。
+
+\begin{center}
+  \figurepanel{.30\linewidth}{architecture-interface.png}{浏览器工作台\\React / Konva}
+  \hfill
+  \figurepanel{.30\linewidth}{architecture-simulation.png}{仿真服务\\Python / FastAPI}
+  \hfill
+  \figurepanel{.30\linewidth}{architecture-experiments.png}{批量评测\\逐次记录与汇总}
+  \captionof{figure}{浏览器操作与批量评测共用仿真服务}\label{fig:architecture}
+\end{center}
+
+\clearpage
+\subsection{运动模型与终止判定}
+
+机器人以半径 $0.25\,\mathrm{m}$ 的圆形车身近似，状态为 $(x,y,\theta)$，控制量为线速度 $v$ 和角速度 $\omega$。该模型体现了移动机器人不能沿车身横向直接平移的非完整约束~\cite{nonholonomic}。仿真按 $\Delta t=0.05\,\mathrm{s}$ 推进，连续时间运动学为
+\begin{equation}
+  \dot{x}=v\cos\theta,\qquad \dot{y}=v\sin\theta,\qquad \dot{\theta}=\omega .
+\end{equation}
+仿真先将线速度限制在 $[0,1.2]\,\mathrm{m/s}$，将角速度限制在 $[-2.5,2.5]\,\mathrm{rad/s}$，再用前向欧拉法积分。若一步的平移量超过 $0.05\,\mathrm{m}$，则按下式拆分为多个等时子步：
+\begin{equation}
+  n_{\mathrm{sub}}=\max\!\left(1,\left\lceil\frac{v\Delta t}{0.05\,\mathrm{m}}\right\rceil\right),
+  \qquad \delta t=\frac{\Delta t}{n_{\mathrm{sub}}}.
+\end{equation}
+速度达到上限时，一个控制周期预计平移 $0.06\,\mathrm{m}$，分成两个 $0.025\,\mathrm{s}$ 的子步。每个子步先求相应时刻的动态障碍位置，再依次更新机器人位置和朝向：
+\begin{equation}
+  \mathbf p^{+}=\mathbf p+v(\cos\theta,\sin\theta)\delta t,\qquad
+  \theta^{+}=\operatorname{wrap}(\theta+\omega\delta t).
+\end{equation}
+
+随后检查车心是否越出场地，或进入圆形与矩形障碍的占据区域。圆形障碍以车心到圆心的距离判定，矩形障碍以车心是否落入其坐标范围判定。车身半径用于界面显示和全局规划的障碍膨胀。缩短相邻检查点的间距，可降低离散采样漏判的风险。
+
+\begin{center}
+\small
+\captionof{table}{单次运行的终止条件}\label{tab:outcomes}
+\begin{tabular}{@{}lp{.73\linewidth}@{}}
+\toprule
+终态 & 判定条件 \\
+\midrule
+到达 & 车心到目标的距离小于 $0.30\,\mathrm{m}$，且本次运行未发生碰撞。\\
+碰撞 & 任一子步检测到车心越界或进入障碍占据区域。\\
+被困 & 到目标的历史最近距离持续未改善至少 $0.05\,\mathrm{m}$。静态场景的观察窗口为 $6\,\mathrm{s}$，含运动障碍的场景为 $15\,\mathrm{s}$。\\
+超时 & 仿真用时达到 $120\,\mathrm{s}$。\\
+规划失败 & 采用全局搜索的方法无法生成初始路径。\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+子步检测到碰撞时立即结束运行。每个完整控制周期结束后，按到达、被困、超时的顺序计算终态。动态场景使用较长的进展观察窗口，给绕行和等待通路开放留出时间。
+
+\clearpage
+\subsection{测试场景与对照条件}
+
+静态场景用于考察门洞选择和连续绕行，动态场景用于考察障碍物横穿路线时的响应。各算法共用地图、起点、终点、障碍物运动时序和速度限制，按当前障碍物位置作出每一步决策。全局规划使用 $0.15\,\mathrm{m}$ 的附加安全边距。
+
+\begin{center}
+\small
+\captionof{table}{六种预设场景及其考察重点}\label{tab:scenarios}
+\begin{tabular}{@{}llp{.60\linewidth}@{}}
+\toprule
+场景 & 场地尺寸（m） & 考察重点 \\
+\midrule
+静态基础 & $20\times12$ & 在墙体与圆形障碍之间选择可通行缺口。\\
+S 形绕桩 & $22\times10$ & 穿过上下交错的门洞，绕过沿途圆桩。\\
+动态交叉 & $24\times12$ & 响应单个往返障碍横穿行驶路线。\\
+双重动态交叉 & $24\times12$ & 通过两根反相运动立柱形成的时变通道。\\
+混合通道 & $20\times10$ & 在固定墙体与巡逻圆障碍共存的通道内避让。\\
+双巡逻拦截 & $20\times10$ & 在两枚反相巡逻障碍的侧方选择通过路线。\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+S 形绕桩的三道门依次留出上、下、上方通道，宽度分别为 $3.5$、$4.5$ 和 $3.5\,\mathrm{m}$。连接相邻门洞的路段附近布有圆桩，因此到达下一门洞既需要选择正确方向，也需要沿途调整轨迹。
+
+运动障碍采用等速往返模型。设 $A$ 为两个折返点之间的距离，$T_h$ 为单程耗时，$\phi$ 为相位偏移。取 $u=(t+\phi)\bmod 2T_h$，沿扫掠轴的位移为
+\begin{equation}
+  s(t)=\frac{A}{T_h}\min(u,2T_h-u).
+\end{equation}
+双重动态交叉的两根立柱均为 $1.0\times2.0\,\mathrm{m}$，往返行程 $9.0\,\mathrm{m}$，单程耗时 $7.5\,\mathrm{s}$，速率为 $1.2\,\mathrm{m/s}$。两根立柱相差半个周期，沿纵向同时向相反方向扫掠，先后影响机器人前方的两个过路位置。
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[
+  width=.80\linewidth,height=4.6cm,xmin=0,xmax=15,ymin=0,ymax=10,
+  xlabel={仿真时间（s）},ylabel={纵向位移（m）},
+  xtick={0,3.75,7.5,11.25,15},ytick={0,4.5,9},
+  grid=major,legend style={at={(0.5,1.03)},anchor=south,legend columns=2},
+  tick label style={font=\small},label style={font=\small},
+]
+\addplot[blue!75!black,thick] coordinates {(0,0) (7.5,9) (15,0)};
+\addplot[orange!85!black,thick,dashed] coordinates {(0,9) (7.5,0) (15,9)};
+\legend{前段立柱,后段立柱}
+\end{axis}
+\end{tikzpicture}
+\captionof{figure}{双重动态交叉中两根立柱的往返时序}\label{fig:timing}
+\end{center}
+
+\clearpage
+\section{个人贡献：避障算法实现与实验验证}
+\label{sec:contribution}
+
+\subsection{本人负责的工作}
+
+本人负责 A* 全局规划、人工势场控制和 A*+APF 混合避障的实现与优化，设计对比场景、执行批量实验并分析差异。实现工作包括建立用于 A* 搜索的占据栅格、将人工势场的方向转换为受限速度，以及为混合方案设计局部阻塞判据。三种算法读取同一组位置、朝向、目标与障碍物信息，最终由同一仿真引擎执行速度指令。
+
+\subsection{A* 全局路径规划}
+
+A* 按 $f(c)=g(c)+h(c)$ 评估栅格节点，其中 $g$ 为从起点到当前格的累计代价，$h$ 为到目标格的启发式估计~\cite{astar}。本实验以 $0.10\,\mathrm{m}$ 为栅格分辨率，将障碍物按车身半径与安全边距之和外扩 $0.40\,\mathrm{m}$，并对场地边界作相应内缩。运动障碍按当前位姿建立占据图。
+
+搜索采用八连通邻域，正交与对角移动代价分别为 $1$ 和 $\sqrt{2}$。若对角线两侧的正交栅格中有占据格，则禁止该对角移动，以免从障碍拐角穿过。令 $d_x$ 和 $d_y$ 为当前格与目标格在两方向的格数差，使用八方向距离
+\begin{equation}
+  h(c)=(d_x+d_y)+(\sqrt{2}-2)\min(d_x,d_y) .
+\end{equation}
+栅格路径经视线检查压缩为航点序列。沿该路径从当前航点向后寻找可直达的最远节点，以半格量级的间隔对相连线段采样，发现占据格即保留必要拐点。机器人进入航点周围 $0.30\,\mathrm{m}$ 的范围后跟踪下一航点。控制器先按航向误差作比例转向，在误差超过 $0.6\,\mathrm{rad}$ 时原地对准，并在最终目标 $1.5\,\mathrm{m}$ 内逐步降低线速度。
+
+\begin{center}
+  \figurepanel{.245\linewidth}{astar-grid.png}{（a）栅格化}
+  \hspace{.035\linewidth}
+  \figurepanel{.245\linewidth}{astar-search.png}{（b）搜索扩展}
+  \hspace{.035\linewidth}
+  \figurepanel{.245\linewidth}{astar-route.png}{（c）路径生成}
+  \captionof{figure}{A* 栅格搜索过程（算法~\ref{alg:astar}）}\label{fig:astar}
+\end{center}
+
+\textbf{随环境更新路径。}从当前位置到下一航点的线段记为 $\ell$。将障碍中心到线段的距离减去障碍等效半径，可估计当前路段的净空：
+\begin{equation}
+  b=\min_i\left(\operatorname{dist}(\mathbf c_i,\ell)-r_i^{\mathrm{eff}}\right).
+  \label{eq:clearance}
+\end{equation}
+其中圆形障碍用实际半径，矩形障碍用半对角线。净空估计低于 $0.45\,\mathrm{m}$ 时可触发重规划。常规重规划周期为 $1\,\mathrm{s}$，相邻两次至少间隔 $0.25\,\mathrm{s}$。栅格搜索优先减小离散路径代价，实际行驶用时还取决于停车转向与路径更新。
+
+\clearpage
+\input{astar-example}
+
+\clearpage
+\subsection{人工势场控制}
+
+人工势场用目标引力与障碍斥力确定局部前进方向~\cite{khatib}，势场方法也可用于动态环境下的运动规划~\cite{dynamicpf}。本实验每步根据障碍物当前位置重新计算合力。令 $\mathbf p$ 为车心位置、$\mathbf p_t$ 为当前目标，$d_i$ 为车心到第 $i$ 个障碍表面的距离，$\mathbf n_i$ 为对应外法向单位向量。边界也作为斥力源。对于影响半径 $\eta=2.0\,\mathrm{m}$ 内的障碍，取
+\begin{align}
+  q_i &= \min\!\left[
+      k_{\mathrm{rep}}\left(\frac{1}{\max(d_i,d_0)}-\frac{1}{\eta}\right),\,C
+      \right],\\
+  \mathbf F &= k_{\mathrm{att}}(\mathbf p_t-\mathbf p)
+     + \sum_{d_i<\eta} q_i
+      \left(\mathbf n_i+k_{\mathrm{tan}} R_{\sigma_i\pi/2}\mathbf n_i\right).
+\end{align}
+其中 $k_{\mathrm{att}}=1.0$、$k_{\mathrm{rep}}=3.0$、$k_{\mathrm{tan}}=0.8$，距离下限 $d_0=0.05\,\mathrm{m}$，单源斥力上限 $C=200$。采用带下限的反距离核，表面距离从 $0.50\,\mathrm{m}$ 缩短到 $0.10\,\mathrm{m}$ 时，单个障碍的斥力系数从 $4.5$ 增至 $28.5$。切向分量 $R_{\sigma_i\pi/2}\mathbf n_i$ 沿障碍表面引导运动。在障碍影响范围内保持同一绕行方向，减少接近拐角时的左右切换。持续离开影响区 $0.5\,\mathrm{s}$ 后可重新选择方向。
+
+\reportfigure{.24\linewidth}{apf-resultant.png}
+{目标吸引和障碍排斥共同改变运动方向}{fig:apf}
+
+\textbf{将合力转为速度指令。}令 $\Delta\theta$ 为期望航向与当前航向的最小有符号角差，$d_g$ 为到最终目标的距离，$d_{\min}$ 为到最近障碍表面的距离。角速度和对准后的线速度分别为
+\begin{align}
+  \omega &= \clip(2.5\Delta\theta,-\omega_{\max},\omega_{\max}),\\
+  v &= v_{\max}\cos(\Delta\theta)\,
+  \clip\left(\frac{d_g}{1.2\,\mathrm{m}},0.25,1\right)
+  \clip\left(\frac{d_{\min}}{0.8\,\mathrm{m}},0.35,1\right),
+  \qquad |\Delta\theta|\le 0.6\,\mathrm{rad}.
+\end{align}
+$\clip$ 表示将数值限制在给定区间。航向误差超过 $0.6\,\mathrm{rad}$ 时，线速度归零，机器人原地转向。接近目标或障碍时，两个减速因子降低前进速度。正对障碍或处于凹区时，引力和斥力可能接近平衡，导致机器人停滞。单步计算见算法~\ref{alg:apf}。
+
+\clearpage
+\input{apf-example}
+
+\clearpage
+\subsection{A* 与 APF 的混合避障}
+
+混合方法由 A* 给出全局航点，将当前航点设为势场引力目标，并由 APF 计算每步局部转向。进入航点的 $0.30\,\mathrm{m}$ 邻域后切换到下一航点，接近最终目标时才按目标距离减速。这样可沿全局路线选择大致通行方向，同时根据当前障碍位置调整运动。
+
+除共用周期和路径邻近触发条件外，混合方法还检测中间航点方向上的持续阻塞。设 $\mathbf e_w$ 为指向航点的单位向量，$F_{\mathrm{att}}=k_{\mathrm{att}}\lVert\mathbf p_t-\mathbf p\rVert$ 为无障碍时沿航点方向的引力大小。有障碍斥力时，若
+\begin{equation}
+  \mathbf F\cdot\mathbf e_w<0.25F_{\mathrm{att}}
+\end{equation}
+连续满足 $20$ 步（$1\,\mathrm{s}$），则请求重新规划。重规划成功后从当前位置更新航点序列。重规划失败时继续沿原航点序列控制，由统一终止条件判断最终结果。该阻塞判据只用于中间航点，最终目标附近仍可能出现势场停滞。
+
+\begin{center}
+\begin{tikzpicture}[
+  >=Stealth,node distance=10mm and 10mm,
+  block/.style={draw=blue!55!black,fill=blue!5,rounded corners=2pt,
+    text width=29mm,minimum height=11mm,align=center,font=\small},
+  arrow/.style={->,thick,draw=blue!65!black}]
+  \node[block] (plan) {A* 全局搜索};
+  \node[block,right=of plan] (point) {当前航点};
+  \node[block,right=of point] (control) {APF 局部控制};
+  \node[block,right=of control] (step) {推进仿真};
+  \node[block,below=of point,text width=41mm] (trigger) {周期、路段净空或\\持续阻塞触发};
+  \draw[arrow] (plan) -- (point);
+  \draw[arrow] (point) -- (control);
+  \draw[arrow] (control) -- (step);
+  \draw[arrow] (step.south) |- (trigger.east);
+  \draw[arrow] (trigger.west) -| (plan.south);
+\end{tikzpicture}
+\captionof{figure}{混合避障的全局航点、局部控制与重规划反馈}\label{fig:hybrid}
+\end{center}
+
+例如，当前航点距车心 $2.0\,\mathrm{m}$ 时，沿航点方向的自由引力为 $2.0$。若障碍产生斥力，且合力的前向投影降至 $0.5$ 以下，当前一步计为受阻。合力仍可能有横向分量，机器人可以尝试沿障碍表面通过。前向投影恢复时，连续受阻计数清零。
+
+在交错门洞场景中，全局层可先把航点放在墙体缺口附近，局部层依次以这些航点为目标，合力方向随沿途圆桩的位置而变化。在动态交叉中，即使障碍尚未进入当前路段，局部层也会在它进入势场影响区时调整速度和朝向。若运动障碍持续挡在中间航点方向上，阻塞判据再请求全局层更新路线。这两种场景分别利用了航点的空间引导和势场的即时响应。
+
+\clearpage
+\subsection{测试设计与验证}
+
+先在可控制的单一条件下检查能否到达、能否绕行及何时进入终态，再用六个预设场景测试组合行为。基础测试用于定位运动积分、势场反应或重规划触发的问题。场景对照用于测量这些机制对整条路线的影响。
+
+\begin{center}
+\small
+\captionof{table}{算法验证案例与观察量}\label{tab:checks}
+\begin{tabular}{@{}lp{.32\linewidth}p{.40\linewidth}@{}}
+\toprule
+验证案例 & 初始条件 & 观察量 \\
+\midrule
+空场到达 & 起点与终点之间无障碍 & 机器人向目标前进，进入到达半径后结束。\\
+静态绕行 & 直线路径上有静态障碍 & 轨迹绕开直连通路上的障碍并到达终点。\\
+势场停滞 & 障碍构成凹形区域 & 记录目标距离变化和停滞终态。\\
+前向阻塞 & 中间航点前有障碍，合力前向投影连续低于阈值 & 检查触发步数与重规划请求。\\
+自由航行 & 中间航点开阔且无有效斥力 & 阻塞判据保持未触发。\\
+固定条件复跑 & 重复相同场景、算法与初始条件 & 比较终态、轨迹和仿真指标。\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{绕桩场景。}上、下、上三个门洞要求机器人连续改变前进方向。比较时同时观察机器人在接近圆桩前是否已转向、通过门洞后是否出现过大的航向调整，以及距离和用时是否一同增加。早期布局中的 APF 出现过被困。提高第二道门的下缘后，下方通道从 $3.5\,\mathrm{m}$ 增至 $4.5\,\mathrm{m}$，APF 在调整后的布局中到达目标。这个场景保留了交错门洞，也给局部控制留下了更充分的转向空间。
+
+\textbf{动态交叉场景。}单立柱场景用以比较环境变化后各方法首次调整的方式。双立柱场景叠加了前后两处通行限制，用以观察提前选路和局部减速的综合效果。两组分别比较行驶距离和到达时间，量化结果见第~\ref{sec:results} 节。
+
+\clearpage
+\section{平台功能与演示}
+
+\subsection{工作台与操作流程}
+
+工作台提供场景选择、运行控制、地图视图和实验对比面板。选择同一场景中的两种算法后，双车视图以相同地图范围和比例并排显示运行状态。界面用轨迹线表示机器人的历史位置，并叠加目标点、障碍物和当前规划路径。用时、距离和碰撞状态随仿真更新。
+
+\reportfigure{.97\linewidth}{platform-overview.png}
+{浏览器工作台，包含场景选择、并排画布和对比面板。}{fig:workbench}
+
+一次课堂演示可按以下顺序进行。
+
+\begin{enumerate}
+  \item 选择静态基础场景，将 A* 与 APF 放在并排视图的左右两侧，观察起点、终点和墙体缺口。
+  \item 启动两侧仿真，在机器人靠近中央墙体时暂停，对照规划路线与实际轨迹。
+  \item 查看单车视图中的航向和障碍物位置，继续运行至结束并记录用时与路程。
+  \item 切换到动态交叉场景，观察运动立柱横切路径时的转向与改道。最后用底部批量实验面板汇总同一场景中的三种算法。
+\end{enumerate}
+
+\clearpage
+\subsection{静态与动态场景演示}
+
+图~\ref{fig:comparison} 中，A* 起步后即朝上方缺口调整方向，APF 则先接近中央区域，再在障碍附近改变航向。左图的黄色虚线给出了 A* 当前规划的路线，青色线表示机器人实际走过的轨迹。二者在转向处的差异反映了机器人航向与速度约束对路径执行的影响。
+
+\reportfigure{.94\linewidth}{platform-comparison.png}
+{静态基础场景中的 A*（左）与 APF（右）。青色为实际轨迹，黄色虚线为 A* 规划路径。}{fig:comparison}
+
+双重动态交叉用于演示同一条路线为何会随时间改变。图~\ref{fig:dynamic} 中，粉色箭头显示立柱的瞬时运动方向，虚线圈标示其扫掠范围。机器人从左侧驶向右侧目标，两根立柱以相反方向移动。暂停可观察当前路径与前方障碍的相对位置，继续运行可观察立柱穿行后轨迹如何变化。
+
+\reportfigure{.70\linewidth}{dynamic-crossing.png}
+{双重动态交叉场景中的立柱运动与机器人轨迹}{fig:dynamic}
+
+\clearpage
+\section{实验结果与讨论}
+\label{sec:results}
+
+\subsection{运行覆盖与指标}
+
+实验覆盖六个场景、三种算法和五个随机种子的全部 90 个组合。90 次均到达目标，碰撞、超时、被困和规划失败计数均为零。各场景中每种算法各运行 5 次。表~\ref{tab:results} 中的用时指仿真时间，行驶距离为实际轨迹长度，重规划次数统计初次规划之后发起的搜索。
+
+\begin{center}
+\small
+\captionof{table}{按算法汇总的运行终态}\label{tab:status-counts}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+算法 & 运行次数 & 到达 & 碰撞 & 超时 & 被困 & 规划失败 \\
+\midrule
+A* & 30 & 30 & 0 & 0 & 0 & 0 \\
+APF & 30 & 30 & 0 & 0 & 0 & 0 \\
+A*+APF & 30 & 30 & 0 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\small
+\captionof{table}{六场景实验结果，单元格为平均用时（s）／行驶距离（m）／重规划次数}
+\label{tab:results}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+场景 & A* & APF & A*+APF \\
+\midrule
+静态基础     & 14.40 / 16.26 / 15 & 18.95 / 17.49 / 0 & 14.80 / 16.80 / 24 \\
+S 形绕桩     & 20.65 / 22.55 / 52 & 39.15 / 28.40 / 0 & 25.85 / 27.83 / 53 \\
+动态交叉     & 18.40 / 19.92 / 25 & 18.10 / 19.77 / 0 & 19.50 / 19.81 / 24 \\
+双重动态交叉 & 20.15 / 20.99 / 59 & 20.85 / 21.12 / 0 & 23.15 / 22.15 / 52 \\
+混合通道     & 14.00 / 15.77 / 28 & 14.15 / 15.91 / 0 & 14.25 / 16.10 / 27 \\
+双巡逻拦截   & 13.95 / 15.72 / 26 & 15.00 / 15.88 / 0 & 14.30 / 15.94 / 25 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+在到达结果相同的情况下，用时和路程可以区分三种方法的运动效率。用距离除以用时，可估算整段运行的平均推进速度，包含减速和停转造成的耗时。在 S 形绕桩中，APF 与混合方法平均行驶距离分别为 $28.40$ 和 $27.83\,\mathrm{m}$，对应平均推进速度约为 $0.73$ 和 $1.08\,\mathrm{m/s}$。两者距离接近，用时差异主要体现为平均推进速度的差异。
+
+纯 APF 每步计算势场，但全程不调用全局搜索，所以重规划次数为零。A* 与混合方法在不同场景中的重规划次数有明显变化。S 形绕桩和双重动态交叉中的重规划均超过 50 次，说明当前的周期和路段邻近条件对路径更新频率有较大影响。规划计算耗时作为独立指标保存在逐次数据中。
+
+\clearpage
+\subsection{代表场景的结果分析}
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,bar width=12pt,width=.88\linewidth,height=6.6cm,
+  ymin=0,ymax=45,ylabel={平均仿真用时（s）},
+  xtick={1,2,3},xticklabels={S 形绕桩,动态交叉,双重动态交叉},
+  xmin=0.55,xmax=3.45,ytick={0,10,20,30,40},ymajorgrids,
+  legend style={at={(0.5,1.05)},anchor=south,legend columns=3,draw=none,
+    /tikz/every even column/.append style={column sep=6pt}},
+  tick label style={font=\small},label style={font=\small},
+]
+\addplot[fill=blue!48,draw=blue!70!black] coordinates {(1,20.65) (2,18.40) (3,20.15)};
+\addplot[fill=orange!55,draw=orange!80!black] coordinates {(1,39.15) (2,18.10) (3,20.85)};
+\addplot[fill=teal!47,draw=teal!80!black] coordinates {(1,25.85) (2,19.50) (3,23.15)};
+\legend{A*,APF,A*+APF}
+\end{axis}
+\end{tikzpicture}
+\captionof{figure}{绕桩和两种动态交叉场景的平均用时}\label{fig:comparison-time}
+\end{center}
+
+\textbf{S 形绕桩。}A* 用时 $20.65\,\mathrm{s}$，为三种方法中最短。全局航点提前给出门洞方向，局部控制可以沿该方向推进。混合方法以 $25.85\,\mathrm{s}$ 完成，较 APF 缩短 $13.30\,\mathrm{s}$，降幅约为 $34.0\%$。这组差异表明，全局航点能改善纯势场在交错门洞之间的绕行效率。
+
+\textbf{动态交叉。}只有一根立柱横穿前进方向，三种方法的行驶距离集中在 $19.77$ 至 $19.92\,\mathrm{m}$。APF 用时 $18.10\,\mathrm{s}$，比 A* 少 $0.30\,\mathrm{s}$。在这个开阔场景中，局部偏转便可完成避让，三种方法的差距较小。
+
+\textbf{双重动态交叉。}混合方法用时 $23.15\,\mathrm{s}$、行驶 $22.15\,\mathrm{m}$，两项均为三种方法中最高。它发起 52 次重规划，少于 A* 的 59 次。两根立柱依次改变前方可通行空间，局部层的转向与降速同时影响前进速度和行驶距离。
+
+\textbf{重复运行。}同场景、同算法的五次运行沿用相同的地图、起终点和障碍运动相位，得到一致的终态、距离、用时和重规划次数。跨场景的比较反映了三种算法对不同布局和障碍运动的响应。
+
+\clearpage
+\section{小结}
+
+本实验在统一的二维仿真条件下比较了 A* 全局规划、人工势场和混合避障。六种场景中的 90 次运行均到达目标，算法差异主要体现在选路、转向和减速。在 S 形绕桩中，A* 通过全局搜索提前确定通行门洞，用时最短。混合方法以全局航点引导局部控制，比纯 APF 少用 $13.30\,\mathrm{s}$。单立柱动态交叉中，纯 APF 直接根据当前障碍位置偏转，用时略短于另外两种方法。
+
+双重动态交叉中的两处通行空间随时间变化，混合方法行驶距离更长，用时也超过两种基线。后续可固定地图几何，分别改变起终点和障碍运动的初始相位，记录最小障碍间距、停转时间以及各类重规划触发次数，进一步判断全局航点在何种条件下有助于通过动态通道。
+
+\phantomsection
+\addcontentsline{toc}{section}{参考文献}
+\begin{thebibliography}{9}
+\raggedright
+\setlength{\itemsep}{.35em}
+\bibitem{astar} Hart P E, Nilsson N J, Raphael B.
+A formal basis for the heuristic determination of minimum cost paths.
+\textit{IEEE Transactions on Systems Science and Cybernetics}, 1968, 4(2): 100--107.
+\href{https://doi.org/10.1109/TSSC.1968.300136}{DOI: 10.1109/TSSC.1968.300136}.
+
+\bibitem{khatib} Khatib O.
+Real-time obstacle avoidance for manipulators and mobile robots.
+\textit{The International Journal of Robotics Research}, 1986, 5(1): 90--98.
+\href{https://doi.org/10.1177/027836498600500106}{DOI: 10.1177/027836498600500106}.
+
+\bibitem{dynamicpf} Ge S S, Cui Y J.
+Dynamic motion planning for mobile robots using potential field method.
+\textit{Autonomous Robots}, 2002, 13: 207--222.
+\href{https://doi.org/10.1023/A:1020564024509}{DOI: 10.1023/A:1020564024509}.
+
+\bibitem{nonholonomic} Tran D T, Pham D H, Nguyen Q C.
+A heuristic motion planning algorithm for a mobile robot with nonholonomic constraints.
+\textit{Journal of Robotics}, 2024, article 1170811.
+\href{https://doi.org/10.1155/2024/1170811}{DOI: 10.1155/2024/1170811}.
+
+\bibitem{review} S\'anchez-Ib\'a\~nez J R, P\'erez-del-Pulgar C J, Garc\'ia-Cerezo A.
+Path planning for autonomous mobile robots: a review.
+\textit{Sensors}, 2021, 21(23): 7898.
+\href{https://doi.org/10.3390/s21237898}{DOI: 10.3390/s21237898}.
+\end{thebibliography}
+
+\phantomsection
+\addcontentsline{toc}{section}{附录：实验复现}
+\section*{附录：实验复现}
+
+\noindent\textbf{项目仓库}\quad\url{https://github.com/Mercurial-spe/Robot-obstacle-avoidance}
+
+按仓库的启动说明打开工作台。在批量实验面板中逐场景选择三种算法、将种子数量设为 5，并使用默认运动约束。随报告附有 90 次运行的明细。
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{指导教师评语及成绩}
+\section*{指导教师评语及成绩}
+
+\noindent 评语\\[70mm]
+\noindent 成绩：\underline{\hspace{30mm}}
+\hfill 指导教师签名：\underline{\hspace{37mm}}\\[14pt]
+\hfill 批阅日期：\underline{\hspace{37mm}}
+
+\end{document}
